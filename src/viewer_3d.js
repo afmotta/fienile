@@ -118,6 +118,26 @@ const PERSIANE_COLORI = {
   verde:       { nome: 'Verde',         colore: 0x1f4a3a, nota: 'vicino al RAL 6005 (verde muschio), il verde classico delle persiane: stacca di più sul giallo pallido della facciata.' },
 };
 
+// Zona proiezione davanti alla finestra sud F4: schermo motorizzato a discesa, mobile contenitore con il
+// proiettore (XGIMI Aura 3 Max, tiro ultra corto) in un cassetto estraibile, divano contro la parete est.
+// Tutto è centrato sull'asse di F4. d = distanza dal filo interno ovest, y = altezza dal pavimento.
+// Quasi tutte le misure sono stime (CONTEXT.md, "Zona proiezione"): restano qui come parametri con nome.
+const PROIEZIONE = {
+  // piano = appoggio del proiettore nel cassetto; dAperto = retro del proiettore a cassetto estratto
+  // (telo + 12,8 cm per 100", + 20,3 cm per 120", dati XGIMI)
+  diagonali: {
+    d100: { nome: '100"', img: [2.21, 1.245], telo: 0.27, dAperto: 0.400, piano: 0.70, hMobile: 0.95 },
+    d120: { nome: '120"', img: [2.66, 1.49],  telo: 0.20, dAperto: 0.403, piano: 0.40, hMobile: 0.65 },
+  },
+  yImg: 2.30,                                        // bordo superiore dell'immagine; sopra, fascia nera fino al cassonetto
+  cassonetto: { h: 0.10, prof: 0.12, extra: 0.29 },  // a soffitto; extra = larghezza in più rispetto al telo
+  barra: { h: 0.035, prof: 0.03 },
+  proiettore: { l: 0.588, p: 0.295, h: 0.138, dChiuso: 0.085, lente: 0.20 },  // lente = distanza dal retro (stima)
+  mobile: { l: 2.60, p: 0.40, top: 0.02, zoccolo: 0.08, cassetto: 0.90 },     // larghezza e finitura da decidere
+  occhi: { daEst: 0.65, y: 1.10 },                   // spettatore seduto sul divano: distanza dalla parete est
+};
+const STATI_PROIEZIONE = { riposo: { nome: 'Riposo' }, proiezione: { nome: 'Proiezione' } };
+
 /* ==========================================================================
    STATO E DOM
    ========================================================================== */
@@ -130,7 +150,8 @@ const state = {
   // le tende zip partono avvolte, così le viste interne restano quelle di sempre
   showTende: true, tendeColore: 'avorio', tendeApertura: 1, tendeTelo: 'f5',
   showPersiane: true, persianeApertura: 1, persianeColore: 'testaDiMoro',
-  divano: 'sud',   // disposizione del divano (DIVANO_POS)
+  divano: 'est',   // disposizione del divano (divanoPos): contro la parete est, verso lo schermo
+  showProiezione: true, proiezione: 'riposo', diagonale: 'd100', showImmagine: true,
 };
 const today = new Date();
 state.date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -146,6 +167,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = state.exposure;
+renderer.localClippingEnabled = true;   // per la vista in sezione
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -339,6 +361,29 @@ function cottoMilanoTex(seed) {
   });
 }
 
+// fotogramma 16:9 di prova per lo schermo: tramonto su colline, disegnato qui (nessun file esterno)
+function filmTex(seed) {
+  const t = canvasTex(1280, 720, [1, 1], (g, w, h) => {
+    const rnd = rand(seed), cielo = g.createLinearGradient(0, 0, 0, h * 0.7);
+    [[0, '#16274f'], [0.45, '#7a4f7d'], [0.75, '#e8875a'], [1, '#ffd58c']].forEach(([k, c]) => cielo.addColorStop(k, c));
+    g.fillStyle = cielo; g.fillRect(0, 0, w, h);
+    const sole = g.createRadialGradient(w * 0.64, h * 0.52, 0, w * 0.64, h * 0.52, h * 0.5);
+    sole.addColorStop(0, '#fffbe6'); sole.addColorStop(0.1, '#fff0b8'); sole.addColorStop(0.14, 'rgba(255,214,140,0.55)'); sole.addColorStop(1, 'rgba(255,180,110,0)');
+    g.fillStyle = sole; g.fillRect(0, 0, w, h);
+    ['#a5627a', '#6d4668', '#3c3150', '#1b1c30'].forEach((c, i) => {
+      const y0 = h * (0.58 + i * 0.1), f = [rnd() * 6, rnd() * 6, rnd() * 6];
+      g.fillStyle = c; g.beginPath(); g.moveTo(0, h);
+      for (let x = 0; x <= w; x += 4) {
+        const u = x / w;
+        g.lineTo(x, y0 - h * (0.05 * Math.sin(u * 5 + f[0]) + 0.025 * Math.sin(u * 13 + f[1]) + 0.006 * Math.sin(u * 47 + f[2])));
+      }
+      g.lineTo(w, h); g.fill();
+    });
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 /* ---------- Cotto Milano 120×120 ultramatt: texture del produttore, 5 facce per colore ---------- */
 // Le facce vengono posate a caso su un campo di 8 × 12 lastre (9,6 × 14,4 m), più grande del soggiorno
 // (9,6 × 13,47 m): nessuna ripetizione visibile. Il seme è lo stesso per tutti i colori, così cambiando
@@ -386,6 +431,7 @@ const TEX = {
   mattone: brickTex(21),
   gelosia: latticeTex(31),
   portico: tileTex(0.50, '#9d968b', '#8f887d', '#6d675f', 16, 2),
+  film: filmTex(9),
 };
 
 /* ---------- materiali ---------- */
@@ -420,6 +466,12 @@ const M = {
   scuro:    std({ color: 0x222222, roughness: 0.5, metalness: 0.4 }),
   persiana: std({ roughness: 0.5 }),                                          // smalto satinato, colore da applyPersiane()
   led:      std({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 0 }),
+  cassonetto: std({ color: 0xf4f2ee, roughness: 0.6 }),                       // bianco come il soffitto (segnaposto)
+  teloSchermo: std({ color: 0x47484a, roughness: 1 }),                        // ALR grigio scuro opaco
+  teloNero: std({ color: 0x0b0b0b, roughness: 1 }),                           // fascia superiore e retro
+  immagine: std({ color: 0x47484a, roughness: 1, emissive: 0xffffff, emissiveMap: TEX.film, emissiveIntensity: 0.9 }),
+  proiettore: std({ color: 0x3b3a3a, roughness: 0.55, metalness: 0.2 }),      // colori indicativi
+  proiettoreFronte: std({ color: 0x77706a, roughness: 0.95 }),
 };
 // telo e profili delle tende zip. L'ombra del telo usa un retino ordinato 8×8 sui texel della shadow
 // map: il telo blocca una quota di sole pari all'opacità e il filtro PCF la sfuma in penombra
@@ -606,6 +658,7 @@ function build() {
     G[k] = new THREE.Group(); house.add(G[k]);
   }
   G.tende = new THREE.Group(); G.pt.add(G.tende);
+  G.proiezione = new THREE.Group(); house.add(G.proiezione);
   G.persiane = new THREE.Group(); G.upper.add(G.persiane);
   const L = P.L, D = P.profEdificio, t = P.tW, H = P.hPiano, S = P.solaio;
   const xi = t, xs = t + P.profSoggiorno;          // filo interno ovest, fine open space
@@ -701,6 +754,7 @@ function build() {
   }
   G.sofa = new THREE.Group(); G.sofa.position.x = xi; G.furniture.add(G.sofa);
   sofa();
+  zonaProiezione();
 
   // --- luci interne: profili LED a sguscio + punti luce caldi (nessuna ombra, per restare fluidi)
   // sul lato est il profilo corre davanti al ribassamento, continuo anche sopra il varco
@@ -716,31 +770,34 @@ function build() {
   applyTende();
   applyPersiane();
   applyVisibility();
+  applySezione();
 }
 
 // Divano IKEA NOCKEBY 3 posti verde foresta + pouf con plaid (modelli/nockeby.glb, da blender/importa_divano.py).
 // Nel glb lo schienale è a est e la seduta guarda a ovest; il pouf ha il lato lungo parallelo al divano.
-// Due disposizioni (DIVANO_POS, le stesse di NOCKEBY nel render): divano e pouf ruotati di `rot` attorno
+// Due disposizioni (divanoPos, le stesse di divano_pos nel render): divano e pouf ruotati di `rot` attorno
 // alla verticale, posizioni = centro dell'ingombro a terra, x dal filo interno ovest; il tappeto li segue.
 // Passaggi liberi in entrambe: il varco verso l'ingresso (P.varco) e la fascia che lo collega alla porta
 // finestra F3; misure sugli ingombri reali del glb, plaid compreso.
 // Finché il glb non è arrivato (o se manca) restano il divano e il tavolino indicativi.
-const DIVANO_POS = (() => {
+const divanoPos = () => {
   const W = P.profSoggiorno, d = 1.01, l = 2.53, pd = 0.76, gap = 0.40;   // divano 253 × 101, pouf 106 × 76
   // verso sud: seduta verso la testata sud, schienale a filo del lato sud del varco (il più a nord possibile
   // senza invadere il varco e la fascia verso F3), centrato nella larghezza
   const zs = P.varco[1] + d / 2;
-  // parete est: schienale a 5 cm dal muro est, centrato tra il varco e la testata sud
-  const xe = W - 0.05 - d / 2, ze = (P.varco[1] + P.L) / 2;
+  // parete est: schienale contro il muro, centrato sull'asse dello schermo (e della finestra F4)
+  const xe = W - d / 2, ze = assePT();
+  const cm = (m) => Math.round(m * 100);
   return {
     sud: { nome: 'Verso sud', rot: Math.PI / 2,
-           nota: 'Seduta verso la testata sud: schienale a filo del varco, 105 cm per lato, 82 cm tra pouf e testata.',
-           divano: [W / 2, zs], pouf: [W / 2, zs + d / 2 + gap + pd / 2], tappeto: [0.82, zs - 0.135, 3.82, zs + 2.165] },
+           nota: 'Seduta verso la testata sud: schienale a filo del varco, ' + cm((W - l) / 2) + ' cm per lato, 82 cm tra pouf e testata. Lo schermo resta di lato.',
+           divano: [W / 2, zs], pouf: [W / 2, zs + d / 2 + gap + pd / 2], tappeto: [W / 2 - 1.5, zs - 0.135, W / 2 + 1.5, zs + 2.165] },
     est: { nome: 'Parete est', rot: 0,
-           nota: `Contro la parete est, seduta verso le vetrate: ${Math.round(((P.L - P.varco[1]) - l) / 2 * 100)} cm liberi verso il varco e verso la testata sud.`,
-           divano: [xe, ze], pouf: [xe - d / 2 - gap - pd / 2, ze], tappeto: [1.95, ze - 1.4, 4.25, ze + 1.4] },
+           nota: `Contro la parete est, rivolto e centrato sullo schermo: ${cm(ze - l / 2 - P.varco[1])} cm liberi verso il varco, ${cm(P.L - ze - l / 2)} verso la testata sud.`,
+           divano: [xe, ze], pouf: [xe - d / 2 - gap - pd / 2, ze], tappeto: [W - 2.69, ze - 1.4, W - 0.39, ze + 1.4],
+           z: [ze - l / 2, ze + l / 2] },
   };
-})();
+};
 let nockeby = null;
 new GLTFLoader().load('./modelli/nockeby.glb', (gltf) => {
   gltf.scene.traverse((o) => {
@@ -757,7 +814,7 @@ new GLTFLoader().load('./modelli/nockeby.glb', (gltf) => {
 function sofa() {
   G.sofa.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); });
   G.sofa.clear();
-  const D = DIVANO_POS[state.divano], [r0, z0, r1, z1] = D.tappeto;
+  const D = divanoPos()[state.divano], [r0, z0, r1, z1] = D.tappeto;
   box(r0, 0, z0, r1, 0.012, z1, M.tessuto, G.sofa, { cast: false });
   for (const k of ['divano', 'pouf']) {
     let o;
@@ -774,7 +831,149 @@ function sofa() {
 }
 function applyDivano() {
   if (G.sofa) sofa();
-  $('divanoNota').textContent = DIVANO_POS[state.divano].nota;
+  $('divanoNota').textContent = divanoPos()[state.divano].nota;
+}
+
+/* ---------- zona proiezione ---------- */
+// asse della finestra sud F4 nella variante scelta: ci sono centrati schermo, mobile e divano
+function assePT() { const [p, w] = VAR_PT[state.varPT].f[3]; return p + w / 2; }
+// misure derivate da PROIEZIONE per la diagonale e la variante scelte
+function misureProiezione() {
+  const Q = PROIEZIONE, D = Q.diagonali[state.diagonale], [w, h] = D.img, zc = assePT(), q = Q.proiettore;
+  const yImg0 = Q.yImg - h, wc = w + Q.cassonetto.extra;
+  return {
+    ...D, w, h, zc, yImg0, yBarra: yImg0 - Q.barra.h, yCass: P.hPiano - Q.cassonetto.h,
+    schermo: [zc - w / 2, zc + w / 2], cassonetto: [zc - wc / 2, zc + wc / 2], mobile: [zc - Q.mobile.l / 2, zc + Q.mobile.l / 2],
+    occhi: [P.profSoggiorno - Q.occhi.daEst, Q.occhi.y],
+    corsa: D.dAperto - q.dChiuso, lente: [D.dAperto + q.lente, D.piano + q.h],
+  };
+}
+function zonaProiezione() {
+  const g = G.proiezione, Q = PROIEZIONE, m = misureProiezione(), { zc } = m, gap = 0.0015, tf = 0.02;
+  const b = (d0, d1, y0, y1, z0, z1, mat, grp = g, o) => box(P.tW + d0, y0, z0, P.tW + d1, y1, z1, mat, grp, o);
+
+  // schermo: cassonetto fisso a soffitto; telo, fascia nera e barra solo in proiezione
+  b(m.telo - Q.cassonetto.prof / 2, m.telo + Q.cassonetto.prof / 2, m.yCass, P.hPiano - 0.001, ...m.cassonetto, M.cassonetto);
+  G.telo = new THREE.Group(); g.add(G.telo);
+  const [s0, s1] = m.schermo;
+  b(m.telo - 0.002, m.telo, m.yImg0, m.yCass, s0, s1, M.teloNero, G.telo);
+  b(m.telo, m.telo + 0.002, Q.yImg, m.yCass, s0, s1, M.teloNero, G.telo);
+  b(m.telo, m.telo + 0.002, m.yImg0, Q.yImg, s0, s1, M.teloSchermo, G.telo);
+  b(m.telo - Q.barra.prof / 2, m.telo + Q.barra.prof / 2, m.yBarra, m.yImg0, s0, s1, M.teloNero, G.telo);
+  G.immagine = new THREE.Group(); G.telo.add(G.immagine);
+  const img = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h).rotateY(Math.PI / 2), M.immagine);
+  img.position.set(P.tW + m.telo + 0.005, m.yImg0 + m.h / 2, zc);
+  G.immagine.add(img);
+  const riflesso = new THREE.PointLight(0xffc9a0, 0.9, 6, 1.8);          // chiarore dell'immagine nella stanza
+  riflesso.position.set(P.tW + m.telo + 0.9, 1.5, zc); G.immagine.add(riflesso);
+
+  // mobile: due moduli ad ante ai lati, al centro il vano del cassetto e sotto un'anta doppia
+  const B = Q.mobile, [m0, m1] = m.mobile, yt = m.hMobile - B.top, z0 = zc - B.cassetto / 2, z1 = zc + B.cassetto / 2;
+  const yv = m.piano - 0.04, ps = B.p - tf;                               // fondo del vano, filo dietro i frontali
+  b(0, ps - 0.04, 0, B.zoccolo, m0, m1, M.bronzo);
+  b(0, B.p, yt, m.hMobile, m0, m1, M.ante);                               // top
+  b(0, ps, B.zoccolo, yt, m0, m0 + tf, M.ante); b(0, ps, B.zoccolo, yt, m1 - tf, m1, M.ante);
+  b(0, ps, B.zoccolo, yt, m0 + tf, z0, M.bronzo); b(0, ps, B.zoccolo, yt, z1, m1 - tf, M.bronzo);
+  b(0, ps, B.zoccolo, yv, z0, z1, M.bronzo);
+  b(0, 0.01, yv, yt, z0, z1, M.bronzo);                                   // schienale del vano
+  const ante2 = (a, c, y0, y1) => { const h = (a + c) / 2; for (const [u, v] of [[a, h], [h, c]]) b(ps, B.p, y0 + gap, y1 - gap, u + gap, v - gap, M.ante); };
+  ante2(m0, z0, B.zoccolo, yt); ante2(z1, m1, B.zoccolo, yt); ante2(z0, z1, B.zoccolo, yv);
+
+  // cassetto (senza sponde alte) con il proiettore: il gruppo scorre di `corsa`; il frontale è a ribalta,
+  // aperto pende sotto il ripiano, così non nasconde il proiettore e non chiude le casse
+  const q = Q.proiettore, c = G.cassetto = new THREE.Group(); g.add(c);
+  c.userData.corsa = m.corsa;
+  b(0.06, ps, m.piano - 0.02, m.piano, z0 + 0.01, z1 - 0.01, M.ante, c);
+  G.ribalta = new THREE.Group(); G.ribalta.position.set(P.tW + B.p, yv, 0); c.add(G.ribalta);
+  box(-tf, gap, z0 + gap, 0, yt - yv - gap, z1 - gap, M.ante, G.ribalta);
+  const pz0 = zc - q.l / 2, pz1 = zc + q.l / 2, d0 = q.dChiuso, d1 = d0 + q.p, py = m.piano, pt = py + q.h;
+  b(d0, d1 - 0.012, py + 0.01, pt, pz0, pz1, M.proiettore, c);
+  b(d0 + 0.02, d1 - 0.03, py, py + 0.01, pz0 + 0.03, pz1 - 0.03, M.scuro, c);          // piedini
+  b(d1 - 0.012, d1, py + 0.012, pt - 0.012, pz0 + 0.004, pz1 - 0.004, M.proiettoreFronte, c);  // tessuto frontale
+  b(d0 + q.lente - 0.05, d0 + q.lente + 0.03, pt, pt + 0.0015, zc - 0.13, zc + 0.13, M.vetroNero, c);  // finestra ottica
+  applyProiezione();
+}
+function applyProiezione() {
+  if (G.cassetto) {
+    const attiva = state.proiezione === 'proiezione';
+    G.telo.visible = attiva;
+    G.immagine.visible = attiva && state.showImmagine;
+    G.cassetto.position.x = attiva ? G.cassetto.userData.corsa : 0;
+    G.ribalta.rotation.z = attiva ? Math.PI : 0;
+    applySezione();
+  }
+  const ko = controlliProiezione().filter((c) => !c.ok);
+  $('proiezioneNota').textContent = state.proiezione === 'proiezione'
+    ? 'Telo abbassato, cassetto estratto con il proiettore in vista. La luminosità dell\'immagine è indicativa.'
+    : 'Telo avvolto nel cassonetto, proiettore chiuso nel mobile.';
+  $('proiezioneCheck').innerHTML = ko.length
+    ? ko.map((c) => `<b class="ko">!</b>${c.testo}`).join('<br>')
+    : '<b class="ok">ok</b>copertura di F4, ingombri e raggio liberi';
+}
+// controlli geometrici della zona proiezione: non spostano nulla, segnalano i conflitti
+function controlliProiezione() {
+  const Q = PROIEZIONE, m = misureProiezione(), [f0, fw, fh, sill] = VAR_PT[state.varPT].f[3];
+  const [, f3w] = VAR_PT[state.varPT].f[2], f3 = VAR_PT[state.varPT].f[2][0] + f3w, e = 1e-6;
+  const div = divanoPos().est.z, [ld, ly] = m.lente, bordo = Q.mobile.p;
+  // quota del raggio verso il bordo inferiore dell'immagine quando passa sopra il filo del top
+  const yRaggio = ly + (m.yImg0 - ly) * (ld - bordo) / (ld - m.telo);
+  return [
+    { ok: m.schermo[0] <= f0 + e && m.schermo[1] >= f0 + fw - e, testo: 'Il telo è più stretto della finestra F4.' },
+    { ok: m.yBarra <= sill + 0.03 || (sill === 0 && m.yBarra <= m.hMobile + 0.08), testo: 'Il telo non arriva al davanzale di F4.' },
+    { ok: sill >= m.hMobile, testo: 'Il mobile copre la parte bassa di F4, che in questa variante è da terra.' },
+    { ok: m.yCass >= sill + fh - e, testo: 'Il cassonetto copre la sommità di F4.' },
+    { ok: m.yBarra > m.hMobile, testo: 'La barra del telo tocca il mobile.' },
+    { ok: m.telo + Q.cassonetto.prof / 2 < P.profSoggiorno - P.ribassamento.prof, testo: 'Il cassonetto tocca il ribassamento.' },
+    { ok: m.cassonetto[1] <= P.L && m.mobile[1] <= P.L, testo: 'Cassonetto o mobile oltre la testata sud.' },
+    { ok: m.mobile[0] >= f3, testo: 'Il mobile invade la vetrata F3.' },
+    { ok: state.divano !== 'est' || (div[0] >= P.varco[1] - e && div[1] <= P.L), testo: 'Il divano invade il varco.' },
+    { ok: yRaggio > m.hMobile, testo: 'Il top del mobile taglia il bordo basso dell\'immagine.' },
+  ];
+}
+
+/* ---------- vista in sezione ---------- */
+// taglio verticale a z = asse di F4, guardando verso nord: un piano di clipping sui materiali della casa
+// (divano e proiettore restano interi, in vista) e una faccia piena su ogni volume tagliato
+let sezioneAttiva = false;
+const sezione = new THREE.Group(); scene.add(sezione);
+const pianoTaglio = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+const INTERI = new Set([M.proiettore, M.proiettoreFronte, M.vetroNero, M.teloSchermo, M.teloNero, M.immagine]);
+const matTaglio = new THREE.MeshBasicMaterial({ color: 0x6b5e52, toneMapped: false });
+const matRaggio = new THREE.LineBasicMaterial({ color: 0xb0453a, depthTest: false, toneMapped: false });
+const matFascio = new THREE.MeshBasicMaterial({ color: 0xffd58c, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const matSguardo = new THREE.LineDashedMaterial({ color: 0x5a8199, dashSize: 0.08, gapSize: 0.05, depthTest: false, toneMapped: false });
+function setSezione(v) {
+  sezioneAttiva = v;
+  for (const m of Object.values(M)) if (!INTERI.has(m)) m.clippingPlanes = v ? [pianoTaglio] : null;
+  applyVisibility();      // le ombre ambiente non conoscono il taglio: spente in sezione
+  applySezione();
+}
+function applySezione() {
+  sezione.traverse((o) => o.geometry?.dispose());
+  sezione.clear();
+  if (!sezioneAttiva || !house) return;
+  const z = pianoTaglio.constant = assePT() + 0.0005;   // appena oltre l'asse, dove si toccano le due ante
+  house.updateMatrixWorld(true);
+  const bb = new THREE.Box3();
+  house.traverseVisible((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.geometry.type !== 'BoxGeometry') return;
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (mat.transparent || INTERI.has(mat)) return;
+    bb.setFromObject(o);
+    if (bb.min.z >= z || bb.max.z <= z) return;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(bb.max.x - bb.min.x, bb.max.y - bb.min.y), matTaglio);
+    f.position.set((bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, z);
+    sezione.add(f);
+  });
+  if (state.proiezione !== 'proiezione' || !state.showProiezione) return;
+  // raggi dalla lente ai bordi dell'immagine e sguardo dal divano al centro
+  const m = misureProiezione(), pt = (d, y) => new THREE.Vector3(P.tW + d, y, z + 0.001);
+  const l = pt(...m.lente), lo = pt(m.telo, m.yImg0), hi = pt(m.telo, PROIEZIONE.yImg);
+  sezione.add(new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([l, lo, hi]), matFascio));
+  sezione.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([lo, l, hi]), matRaggio));
+  const occhi = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
+    [pt(...m.occhi), pt(m.telo, m.yImg0 + m.h / 2)]), matSguardo);
+  occhi.computeLineDistances(); sezione.add(occhi);
 }
 
 // cucina reale (CUCINA): basi a L su pareti nord e ovest, colonne sulla parete est, isola
@@ -943,8 +1142,10 @@ function fillChoices(box, data, value, onPick, swatch) {
   box.addEventListener('change', (e) => onPick(e.target.value));
 }
 fillSelect($('varPT'), VAR_PT, state.varPT);
-fillChoices($('divano'), DIVANO_POS, state.divano, (k) => { state.divano = k; applyDivano(); });
+fillChoices($('divano'), divanoPos(), state.divano, (k) => { state.divano = k; applyDivano(); applyProiezione(); });
 applyDivano();
+fillChoices($('proiezione'), STATI_PROIEZIONE, state.proiezione, (k) => { state.proiezione = k; applyProiezione(); });
+fillChoices($('diagonale'), PROIEZIONE.diagonali, state.diagonale, (k) => { state.diagonale = k; build(); });
 fillSelect($('varP1'), VAR_P1, state.varP1);
 function raiHint() {
   const r = VAR_PT[state.varPT].rai;
@@ -1002,7 +1203,8 @@ function applyVisibility() {
   G.furniture.visible = state.showFurniture;
   G.lights.visible = state.showLights;
   M.led.emissiveIntensity = state.showLights ? 4 : 0;
-  ao.enabled = state.showAO;
+  G.proiezione.visible = state.showProiezione;
+  ao.enabled = state.showAO && !sezioneAttiva;
 }
 
 const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
@@ -1011,7 +1213,7 @@ function setToggle(k, v) {
   if (state[k] === v) return;
   state[k] = v; $(k).checked = v; applyVisibility();
 }
-on('varPT', 'change', (e) => { state.varPT = e.target.value; raiHint(); build(); });
+on('varPT', 'change', (e) => { state.varPT = e.target.value; raiHint(); build(); applyDivano(); });
 on('varP1', 'change', (e) => { state.varP1 = e.target.value; build(); });
 on('hour', 'input', (e) => { state.hour = +e.target.value; updateSun(); });
 $('date').value = state.date;
@@ -1026,8 +1228,9 @@ $('floorP1').value = state.floorP1;
 on('floorP1', 'change', (e) => { state.floorP1 = e.target.value; applyMaterials(); });
 // con tende o persiane nascoste i loro controlli restano visibili ma spenti
 const syncBlocks = () => document.querySelectorAll('[data-for]').forEach((b) => { b.inert = !state[b.dataset.for]; });
-for (const k of ['showUpper', 'showRoof', 'showKitchen', 'showFurniture', 'showLights', 'showAO', 'showTende', 'showPersiane'])
-  on(k, 'change', (e) => { state[k] = e.target.checked; applyVisibility(); syncBlocks(); });
+for (const k of ['showUpper', 'showRoof', 'showKitchen', 'showFurniture', 'showLights', 'showAO', 'showTende', 'showPersiane', 'showProiezione'])
+  on(k, 'change', (e) => { state[k] = e.target.checked; applyVisibility(); applySezione(); syncBlocks(); });
+on('showImmagine', 'change', (e) => { state.showImmagine = e.target.checked; applyProiezione(); });
 syncBlocks();
 fillChoices($('tendeColore'), ZIP_COLORI, state.tendeColore, (k) => { state.tendeColore = k; applyTende(); }, 'telo');
 fillChoices($('tendeTelo'), ZIP_TELI, state.tendeTelo, (k) => { state.tendeTelo = k; applyTende(); });
@@ -1055,11 +1258,31 @@ const VIEWS = {
   incasso:    { pos: [-1.5, 1.45, 7.6], tgt: [0.1, 1.55, 5.6], tende: 0.5 },
   // persiane del primo piano: dal terrazzo, lungo la facciata verso nord (F2 e, in fondo, F1)
   persiane:   { pos: [0.12, 4.5, 6.2], tgt: [1.1, 4.0, 1.8] },
+  // zona proiezione, centrata su F4 (funzioni: l'asse segue la variante); impostano anche schermo e divano
+  schermo:  () => ({ ...vistaDivano(), proiezione: 'proiezione' }),
+  riposo:   () => ({ ...vistaDivano(), proiezione: 'riposo' }),
+  zonaProiezione: () => ({ pos: [P.tW + P.profSoggiorno - 0.25, 1.75, assePT() - 4.0], tgt: [P.tW + 0.5, 1.1, assePT() - 0.2], proiezione: 'proiezione', divano: 'est' }),
+  sezione:  () => ({ pos: [P.tW + P.profSoggiorno / 2 - 0.1, 1.0, assePT() + 75], tgt: [P.tW + P.profSoggiorno / 2 - 0.1, 1.0, assePT()], campo: [5.8, 4.4], sezione: true, proiezione: 'proiezione', divano: 'est' }),
   pianta:  { pos: [P.profEdificio / 2 - 0.5, 21, P.L / 2 + 0.01], tgt: [P.profEdificio / 2 - 0.5, 0, P.L / 2], upper: false, far: true },
 };
+function vistaDivano() {
+  const { occhi: [d, y], zc: z } = misureProiezione();
+  return { pos: [P.tW + d, y, z], tgt: [P.tW + 0.27, y - 0.06, z], divano: 'est' };   // appena in giù: OrbitControls non guarda in su
+}
+function setScelta(k, v) { state[k] = v; $(k).querySelector(`input[value="${v}"]`).checked = true; }
+function setLente(fov) { camera.fov = fov; camera.near = fov < 20 ? 10 : 0.05; camera.updateProjectionMatrix(); }
 function setView(name) {
   if (walk.isLocked) walk.unlock();
-  const v = VIEWS[name];
+  const v = typeof VIEWS[name] === 'function' ? VIEWS[name]() : VIEWS[name];
+  // la sezione è vista da lontano con un angolo stretto, quasi in proiezione ortogonale:
+  // `campo` = metri da inquadrare [larghezza, altezza] nello spazio lasciato libero dal pannello
+  if (v.campo) {
+    const libera = innerWidth - (!mobile() && !panel.classList.contains('closed') ? panel.offsetWidth + 32 : 0);
+    const h = Math.max(v.campo[1], v.campo[0] * innerHeight / libera), dist = v.pos[2] - v.tgt[2];
+    setLente(2 * Math.atan(h / 2 / dist) * 180 / Math.PI);
+  } else setLente(55);
+  if (v.divano && v.divano !== state.divano) { setScelta('divano', v.divano); applyDivano(); }
+  if (v.proiezione) { setScelta('proiezione', v.proiezione); setToggle('showProiezione', true); syncBlocks(); applyProiezione(); }
   controls.target.set(...v.tgt);
   camera.position.set(...v.pos);
   // in verticale (telefono) le viste d'insieme si allontanano per contenere tutto l'edificio
@@ -1071,6 +1294,7 @@ function setView(name) {
   const wantUpper = v.upper !== false;
   setToggle('showUpper', wantUpper);
   setToggle('showRoof', wantUpper);
+  if (sezioneAttiva || v.sezione) setSezione(!!v.sezione);
   markView(name);
 }
 // la vista scelta resta evidenziata finché non si muove la camera a mano
@@ -1083,6 +1307,7 @@ const keys = {};
 addEventListener('keydown', (e) => { keys[e.code] = true; });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 on('walkbtn', 'click', () => {
+  setLente(55); if (sezioneAttiva) setSezione(false);
   setToggle('showUpper', true);
   setToggle('showRoof', true);
   camera.position.set(4.2, 1.6, 1.2); camera.lookAt(1, 1.5, 8);
@@ -1189,6 +1414,6 @@ renderer.setAnimationLoop(() => {
   if (wantShot) { saveShot(); wantShot = false; }
 });
 
-window.__viewer = { state, setView, build, updateSun, VIEWS, P };
+window.__viewer = { state, setView, build, updateSun, VIEWS, P, PROIEZIONE, misureProiezione, controlliProiezione, camera, G };
 window.__viewerReady = true;
 $('status').style.display = 'none';
