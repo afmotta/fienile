@@ -24,7 +24,7 @@ const P = {
   hPiano: 2.70,        // altezza parete per piano
   solaio: 0.30,        // spessore solaio tra PT e P1
   hTesta: 2.50,        // filo superiore di tutte le finestre (architrave 20 cm)
-  profSoggiorno: 4.50, // distanza interna parete ovest - parete est, confermata il 30/12/2026 (prima 4,64, dedotta dal RAI)
+  profSoggiorno: 4.64, // profondità open space: 2 × 31,23 m² / 13,47 m
   profEdificio: 10.50, // filo esterno ovest → filo esterno est (rilievo)
   tTestata: 0.60,      // muri di testata nord/sud
   tEst: 0.45,          // muro est
@@ -134,7 +134,7 @@ const PROIEZIONE = {
   barra: { h: 0.035, prof: 0.03 },
   proiettore: { l: 0.588, p: 0.295, h: 0.138, dChiuso: 0.085, lente: 0.20 },  // lente = distanza dal retro (stima)
   mobile: { l: 2.60, p: 0.40, top: 0.02, zoccolo: 0.08, cassetto: 0.90 },     // larghezza e finitura da decidere
-  occhi: { d: 3.85, y: 1.10 },                       // spettatore seduto sul divano
+  occhi: { daEst: 0.65, y: 1.10 },                   // spettatore seduto sul divano: distanza dalla parete est
 };
 const STATI_PROIEZIONE = { riposo: { nome: 'Riposo' }, proiezione: { nome: 'Proiezione' } };
 
@@ -775,7 +775,7 @@ function build() {
 
 // Divano IKEA NOCKEBY 3 posti verde foresta + pouf con plaid (modelli/nockeby.glb, da blender/importa_divano.py).
 // Nel glb lo schienale è a est e la seduta guarda a ovest; il pouf ha il lato lungo parallelo al divano.
-// Due disposizioni (divanoPos; nel render sono ancora quelle precedenti alla zona proiezione): divano e pouf ruotati di `rot` attorno
+// Due disposizioni (divanoPos, le stesse di divano_pos nel render): divano e pouf ruotati di `rot` attorno
 // alla verticale, posizioni = centro dell'ingombro a terra, x dal filo interno ovest; il tappeto li segue.
 // Passaggi liberi in entrambe: il varco verso l'ingresso (P.varco) e la fascia che lo collega alla porta
 // finestra F3; misure sugli ingombri reali del glb, plaid compreso.
@@ -844,6 +844,7 @@ function misureProiezione() {
   return {
     ...D, w, h, zc, yImg0, yBarra: yImg0 - Q.barra.h, yCass: P.hPiano - Q.cassonetto.h,
     schermo: [zc - w / 2, zc + w / 2], cassonetto: [zc - wc / 2, zc + wc / 2], mobile: [zc - Q.mobile.l / 2, zc + Q.mobile.l / 2],
+    occhi: [P.profSoggiorno - Q.occhi.daEst, Q.occhi.y],
     corsa: D.dAperto - q.dChiuso, lente: [D.dAperto + q.lente, D.piano + q.h],
   };
 }
@@ -971,7 +972,7 @@ function applySezione() {
   sezione.add(new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([l, lo, hi]), matFascio));
   sezione.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([lo, l, hi]), matRaggio));
   const occhi = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
-    [pt(PROIEZIONE.occhi.d, PROIEZIONE.occhi.y), pt(m.telo, m.yImg0 + m.h / 2)]), matSguardo);
+    [pt(...m.occhi), pt(m.telo, m.yImg0 + m.h / 2)]), matSguardo);
   occhi.computeLineDistances(); sezione.add(occhi);
 }
 
@@ -1265,7 +1266,7 @@ const VIEWS = {
   pianta:  { pos: [P.profEdificio / 2 - 0.5, 21, P.L / 2 + 0.01], tgt: [P.profEdificio / 2 - 0.5, 0, P.L / 2], upper: false, far: true },
 };
 function vistaDivano() {
-  const { d, y } = PROIEZIONE.occhi, z = assePT();
+  const { occhi: [d, y], zc: z } = misureProiezione();
   return { pos: [P.tW + d, y, z], tgt: [P.tW + 0.27, y - 0.06, z], divano: 'est' };   // appena in giù: OrbitControls non guarda in su
 }
 function setScelta(k, v) { state[k] = v; $(k).querySelector(`input[value="${v}"]`).checked = true; }

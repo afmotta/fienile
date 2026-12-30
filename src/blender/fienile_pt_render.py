@@ -24,6 +24,8 @@ Uso:
   blender -b -P fienile_pt_render.py -- --tende 0,50,100,30  (apertura % di ogni tenda, F1..F4)
   blender -b -P fienile_pt_render.py -- --camera persiane --persiane 0   (persiane del primo piano chiuse)
   blender -b -P fienile_pt_render.py -- --no-persiane
+  blender -b -P fienile_pt_render.py -- --camera schermo --proiezione proiezione --diagonale 120   (zona proiezione)
+  blender -b -P fienile_pt_render.py -- --camera zona --proiezione riposo      (telo avvolto, proiettore nel mobile)
 """
 import bpy, bmesh, math, sys, os, argparse, colorsys, datetime
 from mathutils import Vector, Euler
@@ -102,6 +104,27 @@ ZIP_TELI = (5, 10, 15)   # fattore di apertura del telo, %
 PERSIANE = dict(colore="#45322e", sp=0.045, montante=0.065, traversoAlto=0.08, traversoBasso=0.11,
                 stecca=(0.05, 0.008), passo=0.036, inclinazione=math.pi / 4, luce=0.004, scosto=0.01, sottoPorta=0.03)
 
+# Zona proiezione (PROIEZIONE nel viewer, CONTEXT.md "Zona proiezione"): schermo motorizzato davanti alla finestra
+# F4, mobile contenitore con il proiettore (XGIMI Aura 3 Max) in un cassetto estraibile, tutto centrato su F4.
+# d = distanza dal filo interno ovest; diagonali: img = immagine, telo = d del telo, dAperto = retro del
+# proiettore a cassetto estratto, piano = appoggio del proiettore. Si costruisce solo con --proiezione.
+PROIEZIONE = dict(
+    diagonali={
+        100: dict(img=(2.21, 1.245), telo=0.27, dAperto=0.400, piano=0.70, hMobile=0.95),
+        120: dict(img=(2.66, 1.49),  telo=0.20, dAperto=0.403, piano=0.40, hMobile=0.65),
+    },
+    yImg=2.30, cassonetto=dict(h=0.10, prof=0.12, extra=0.29), barra=dict(h=0.035, prof=0.03),
+    proiettore=dict(l=0.588, p=0.295, h=0.138, dChiuso=0.085, lente=0.20),
+    mobile=dict(l=2.60, p=0.40, top=0.02, zoccolo=0.08, cassetto=0.90),
+    occhi=dict(daEst=0.65, y=1.10),
+    luce=0.9,                 # emissione dell'immagine sul telo: indicativa, non è una previsione fotometrica
+)
+STATI_PROIEZIONE = ("riposo", "proiezione")
+
+def asse_pt(var_pt):
+    """Asse della finestra sud F4: ci sono centrati schermo, mobile e divano."""
+    p, w = VAR_PT[var_pt][3][:2]; return p + w / 2
+
 # punti di vista (VIEWS del viewer, coordinate del viewer); upper=False nasconde primo piano e tetto
 CAMERAS = {
     "ovest":   dict(pos=(-19, 4.5, P["L"] / 2 - 4), tgt=(0, 3.2, P["L"] / 2)),
@@ -119,9 +142,17 @@ CAMERAS = {
     # persiane del primo piano: dal terrazzo, lungo la facciata verso nord. Il terrazzo è sempre all'ombra
     # della falda (sporge 4,8 m), quindi di giorno va esposto di più
     "persiane":   dict(pos=(0.12, 4.5, 6.2), tgt=(1.1, 4.0, 1.8), exp=dict(giorno=1.4), extra=True),
+    # zona proiezione (con --proiezione): dal divano e d'insieme verso sud-ovest, centrate su F4 da viste_zona()
+    "schermo": dict(pos=None, tgt=None, extra=True),
+    "zona":    dict(pos=None, tgt=None, extra=True),
     "pianta":  dict(pos=(P["profEdificio"] / 2 - 0.5, 21, P["L"] / 2 + 0.01),
                     tgt=(P["profEdificio"] / 2 - 0.5, 0, P["L"] / 2), upper=False),
 }
+def viste_zona(var_pt):
+    zc, xs, o = asse_pt(var_pt), P["tW"] + P["profSoggiorno"], PROIEZIONE["occhi"]
+    CAMERAS["schermo"].update(pos=(xs - o["daEst"], o["y"], zc), tgt=(P["tW"] + 0.27, o["y"] - 0.06, zc))
+    CAMERAS["zona"].update(pos=(xs - 0.25, 1.75, zc - 4.0), tgt=(P["tW"] + 0.5, 1.1, zc - 0.2))
+viste_zona("E")
 FOV_Y = 55            # apertura verticale della camera del viewer (gradi)
 
 # preset: cambia solo il colore del Cotto Milano (pavimento PT, portico, terrazzo)
@@ -148,7 +179,7 @@ def reset():
     global ROOT
     ROOT = bpy.data.collections.new("Fienile"); bpy.context.scene.collection.children.link(ROOT)
     GROUPS.clear(); FLOOR_OBJS.clear()
-    for g in ("pt", "upper", "roof", "kitchen", "furniture", "lights", "ground"):
+    for g in ("pt", "upper", "roof", "kitchen", "furniture", "lights", "ground", "proiezione"):
         GROUPS[g] = bpy.data.collections.new(g); ROOT.children.link(GROUPS[g])
     # il divano sta in una collection figlia dell'arredo, per poterlo escludere da solo
     GROUPS["sofa"] = bpy.data.collections.new("sofa"); GROUPS["furniture"].children.link(GROUPS["sofa"])
@@ -483,6 +514,39 @@ def m_emit(name, kelvin=3000, strength=18):
     nt.links.new(bb.outputs["Color"], em.inputs["Color"]); em.inputs["Strength"].default_value = strength
     nt.links.new(em.outputs["Emission"], out.inputs["Surface"]); return m
 
+def film_image(seed=9):
+    """Fotogramma di prova 16:9 (filmTex del viewer): tramonto su colline, calcolato qui."""
+    import numpy as np
+    if "film" in bpy.data.images: return bpy.data.images["film"]
+    w, h, rnd = 1280, 720, lcg(seed)
+    hx = lambda c: np.array([int(c[i:i+2], 16) for i in (1, 3, 5)], np.float32) / 255
+    x, y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))   # y dall'alto, come il canvas
+    k = np.clip(y / (h * 0.7), 0, 1); st = [0, 0.45, 0.75, 1]
+    cc = np.array([hx(c) for c in ("#16274f", "#7a4f7d", "#e8875a", "#ffd58c")])
+    im = np.stack([np.interp(k, st, cc[:, i]) for i in range(3)], -1)
+    d = np.hypot(x - w * 0.64, y - h * 0.52) / (h * 0.5); st = [0, 0.1, 0.14, 1]
+    cs = np.array([hx("#fffbe6"), hx("#fff0b8"), hx("#ffd68c"), hx("#ffb46e")])
+    a = np.interp(d, st, [1, 1, 0.55, 0])[..., None]
+    im = im * (1 - a) + np.stack([np.interp(d, st, cs[:, i]) for i in range(3)], -1) * a
+    for i, c in enumerate(("#a5627a", "#6d4668", "#3c3150", "#1b1c30")):
+        f = [rnd() * 6 for _ in range(3)]; u = x / w
+        yc = h * (0.58 + i * 0.1) - h * (0.05 * np.sin(u * 5 + f[0]) + 0.025 * np.sin(u * 13 + f[1]) + 0.006 * np.sin(u * 47 + f[2]))
+        im = np.where((y >= yc)[..., None], hx(c), im)
+    px = np.ones((h, w, 4), np.float32); px[..., :3] = im
+    img = bpy.data.images.new("film", w, h, alpha=False); img.pixels.foreach_set(np.flipud(px).ravel()); img.pack()
+    return img
+
+def m_film():
+    """Immagine proiettata: telo grigio opaco che riceve la luce della stanza, più l'emissione del fotogramma."""
+    m, r = new_mat("immagine")
+    if not r: return m
+    nt, p = r
+    p.inputs["Base Color"].default_value = rgb("#47484a"); p.inputs["Roughness"].default_value = 1.0
+    tx = node(nt, "ShaderNodeTexImage"); tx.image = film_image(); tx.extension = "EXTEND"
+    nt.links.new(uv_coords(nt), tx.inputs["Vector"]); nt.links.new(tx.outputs["Color"], p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = PROIEZIONE["luce"]
+    return m
+
 # stesse chiavi di M nel viewer
 LIB = {
     "facade":      lambda: m_plaster("facade", "#efe2b4"),                 # intonaco giallo molto pallido
@@ -514,6 +578,12 @@ LIB = {
     "scuro":       lambda: m_simple("scuro", "#222222", 0.5, metal=0.4),
     "persiana":    lambda: m_simple("persiana_testa_di_moro", PERSIANE["colore"], 0.5),   # smalto satinato
     "led":         lambda: m_emit("led", 3000, 18),
+    "cassonetto":  lambda: m_simple("cassonetto", "#f4f2ee", 0.6),          # segnaposto: bianco come il soffitto
+    "teloSchermo": lambda: m_simple("telo_schermo", "#47484a", 1.0),        # ALR grigio scuro opaco
+    "teloNero":    lambda: m_simple("telo_nero", "#0b0b0b", 1.0),           # fascia superiore, retro, barra
+    "immagine":    m_film,
+    "proiettore":  lambda: m_simple("proiettore", "#3b3a3a", 0.55, metal=0.2),   # colori indicativi
+    "proiettoreFronte": lambda: m_simple("proiettore_fronte", "#77706a", 0.95),
 }
 def material(key): return LIB[key]()
 
@@ -720,7 +790,52 @@ def kitchen(xi, xs, var_pt):
     pr = C["presa"]
     box(xi + pr["x"] - 0.03, yt, pr["z"] - 0.03, xi + pr["x"] + 0.03, yt + 0.01, pr["z"] + 0.03, "vetroNero", g, "presa")
 
-def build(var_pt, var_p1, tende, persiane, divano="sud"):
+def zona_proiezione(var_pt, stato, diagonale):
+    """zonaProiezione() + applyProiezione() del viewer, nello stato chiesto: riposo (solo cassonetto, proiettore
+    nel mobile) o proiezione (telo abbassato, cassetto estratto, frontale a ribalta che pende sotto il ripiano)."""
+    Q = PROIEZIONE; D = Q["diagonali"][diagonale]; attiva = stato == "proiezione"
+    zc, (w, h), telo, xi, H, gap, tf = asse_pt(var_pt), D["img"], D["telo"], P["tW"], P["hPiano"], 0.0015, 0.02
+    b = lambda d0, d1, y0, y1, z0, z1, mat, name: box(xi + d0, y0, z0, xi + d1, y1, z1, mat, "proiezione", name)
+
+    # schermo
+    c, br = Q["cassonetto"], Q["barra"]; wc, yc = w + c["extra"], H - c["h"]
+    b(telo - c["prof"] / 2, telo + c["prof"] / 2, yc, H - 0.001, zc - wc / 2, zc + wc / 2, "cassonetto", "cassonetto_schermo")
+    if attiva:
+        s0, s1, yi, y0 = zc - w / 2, zc + w / 2, Q["yImg"], Q["yImg"] - h
+        b(telo - 0.002, telo, y0, yc, s0, s1, "teloNero", "telo_retro")
+        b(telo, telo + 0.002, yi, yc, s0, s1, "teloNero", "telo_fascia")
+        b(telo, telo + 0.002, y0, yi, s0, s1, "teloSchermo", "telo")
+        b(telo - br["prof"] / 2, telo + br["prof"] / 2, y0 - br["h"], y0, s0, s1, "teloNero", "telo_barra")
+        x = xi + telo + 0.003                             # guardando a ovest la sinistra è a sud
+        mesh_obj("immagine", [V(x, y0, s1), V(x, y0, s0), V(x, yi, s0), V(x, yi, s1)], [[0, 1, 2, 3]],
+                 [[(0, 0), (1, 0), (1, 1), (0, 1)]], ["immagine"], "proiezione")
+
+    # mobile: due moduli ad ante ai lati, al centro il vano del cassetto e sotto un'anta doppia
+    B = Q["mobile"]; m0, m1 = zc - B["l"] / 2, zc + B["l"] / 2; z0, z1 = zc - B["cassetto"] / 2, zc + B["cassetto"] / 2
+    zo, yt, yv, ps = B["zoccolo"], D["hMobile"] - B["top"], D["piano"] - 0.04, B["p"] - tf
+    b(0, ps - 0.04, 0, zo, m0, m1, "bronzo", "mobile_zoccolo")
+    b(0, B["p"], yt, D["hMobile"], m0, m1, "ante", "mobile_top")
+    b(0, ps, zo, yt, m0, m0 + tf, "ante", "mobile_fianco"); b(0, ps, zo, yt, m1 - tf, m1, "ante", "mobile_fianco")
+    b(0, ps, zo, yt, m0 + tf, z0, "bronzo", "mobile_scocca"); b(0, ps, zo, yt, z1, m1 - tf, "bronzo", "mobile_scocca")
+    b(0, ps, zo, yv, z0, z1, "bronzo", "mobile_scocca"); b(0, 0.01, yv, yt, z0, z1, "bronzo", "mobile_vano")
+    for a, e, y1 in ((m0, z0, yt), (z1, m1, yt), (z0, z1, yv)):
+        zm = (a + e) / 2
+        for u, v in ((a, zm), (zm, e)): b(ps, B["p"], zo + gap, y1 - gap, u + gap, v - gap, "ante", "mobile_anta")
+
+    # cassetto con il proiettore, spostato di k quando è estratto
+    q = Q["proiettore"]; k = D["dAperto"] - q["dChiuso"] if attiva else 0.0
+    b(0.06 + k, ps + k, D["piano"] - 0.02, D["piano"], z0 + 0.01, z1 - 0.01, "ante", "cassetto")
+    fr = yt - yv - gap
+    if attiva: b(B["p"] + k, B["p"] + k + tf, yv - fr, yv - gap, z0 + gap, z1 - gap, "ante", "cassetto_frontale")
+    else: b(ps, B["p"], yv + gap, yv + fr, z0 + gap, z1 - gap, "ante", "cassetto_frontale")
+    p0, p1, d0, py = zc - q["l"] / 2, zc + q["l"] / 2, q["dChiuso"] + k, D["piano"]; d1, pt = d0 + q["p"], py + q["h"]
+    b(d0, d1 - 0.012, py + 0.01, pt, p0, p1, "proiettore", "proiettore")
+    b(d0 + 0.02, d1 - 0.03, py, py + 0.01, p0 + 0.03, p1 - 0.03, "scuro", "proiettore_piedini")
+    b(d1 - 0.012, d1, py + 0.012, pt - 0.012, p0 + 0.004, p1 - 0.004, "proiettoreFronte", "proiettore_fronte")
+    dl = d0 + q["lente"]
+    b(dl - 0.05, dl + 0.03, pt, pt + 0.0015, zc - 0.13, zc + 0.13, "vetroNero", "proiettore_ottica")
+
+def build(var_pt, var_p1, tende, persiane, divano="sud", proiezione=None, diagonale=100):
     L, D, t, H, S = P["L"], P["profEdificio"], P["tW"], P["hPiano"], P["solaio"]
     xi, xs = t, t + P["profSoggiorno"]          # filo interno ovest, fine open space
     y1 = H + S                                   # quota pavimento P1
@@ -811,7 +926,8 @@ def build(var_pt, var_p1, tende, persiane, divano="sud"):
             box(x, 0.44, z, x + 0.44, 0.48, z + 0.42, "scuro", "furniture", "sedia")
             bzz = z if side < 0 else z + 0.38
             box(x, 0.48, bzz, x + 0.44, 0.85, bzz + 0.04, "scuro", "furniture", "schienale")
-    nockeby(xi, divano)
+    nockeby(xi, divano, var_pt)
+    if proiezione: zona_proiezione(var_pt, proiezione, diagonale)
 
     # --- luci interne: profili LED a sguscio + punti luce caldi
     # sul lato est il profilo corre davanti al ribassamento, continuo anche sopra il varco
@@ -824,10 +940,10 @@ def build(var_pt, var_p1, tende, persiane, divano="sud"):
         ld.color = (1.0, 0.78, 0.55)
         o = bpy.data.objects.new("punto_luce", ld); o.location = V(x, 2.1, z); GROUPS["lights"].objects.link(o)
 
-def nockeby(xi, divano):
-    """Divano NOCKEBY, pouf con plaid e tappeto nella disposizione scelta (DIVANO_POS, le stesse del viewer).
+def nockeby(xi, divano, var_pt):
+    """Divano NOCKEBY, pouf con plaid e tappeto nella disposizione scelta (divano_pos, le stesse del viewer).
     Il pouf e il tappeto stanno nell'arredo, il divano nella collection "sofa" (--no-sofa)."""
-    D = DIVANO_POS[divano]; r0, z0, r1, z1 = D["tappeto"]
+    D = divano_pos(var_pt)[divano]; r0, z0, r1, z1 = D["tappeto"]
     box(xi + r0, 0, z0, xi + r1, 0.012, z1, "tessuto", "furniture", "tappeto")
     with bpy.data.libraries.load(NOCKEBY, link=False) as (src, dst):
         dst.objects = ["divano", "pouf"]
@@ -836,20 +952,20 @@ def nockeby(xi, divano):
         ob.location = V(xi + x, 0, z); ob.rotation_euler.z = D["rot"]   # viewer rotation.y = Blender Z
         GROUPS[group].objects.link(ob)
 
-def _divano_pos():
+DIVANI = ("sud", "est")
+def divano_pos(var_pt):
     """Nel modello lo schienale è a est e la seduta guarda a ovest. Centri dell'ingombro a terra: x dal filo
     interno ovest, z; tappeto = (x0, z0, x1, z1). Passaggi liberi in entrambe: varco verso l'ingresso e fascia
     verso la porta finestra F3."""
     W, d, l, pd, gap = P["profSoggiorno"], 1.01, 2.53, 0.76, 0.40   # divano 253 × 101, pouf 106 × 76
     zs = P["varco"][1] + d / 2                            # verso sud: schienale a filo del varco, centrato
-    xe, ze = W - 0.05 - d / 2, (P["varco"][1] + P["L"]) / 2   # parete est: 5 cm dal muro, tra varco e testata
+    xe, ze = W - d / 2, asse_pt(var_pt)                   # parete est: contro il muro, sull'asse dello schermo e di F4
     return dict(
         sud=dict(rot=math.pi / 2, divano=(W / 2, zs), pouf=(W / 2, zs + d / 2 + gap + pd / 2),
                  tappeto=(0.82, zs - 0.135, 3.82, zs + 2.165)),
         est=dict(rot=0.0, divano=(xe, ze), pouf=(xe - d / 2 - gap - pd / 2, ze),
-                 tappeto=(1.95, ze - 1.4, 4.25, ze + 1.4)),
+                 tappeto=(W - 2.69, ze - 1.4, W - 0.39, ze + 1.4)),
     )
-DIVANO_POS = _divano_pos()
 
 # ----------------------------------------------------------------------------
 # SOLE (stesso algoritmo NOAA semplificato del viewer) E CIELO
@@ -988,8 +1104,12 @@ def main():
     ap.add_argument("--no-kitchen", action="store_true", help="nasconde la cucina (Sakura)")
     ap.add_argument("--no-furniture", action="store_true", help="nasconde l'arredo indicativo")
     ap.add_argument("--no-sofa", action="store_true", help="nasconde solo il divano")
-    ap.add_argument("--divano", default="sud", choices=list(DIVANO_POS),
-                    help="disposizione del divano: sud = seduta verso la testata sud (default), est = contro la parete est")
+    ap.add_argument("--divano", default=None, choices=DIVANI,
+                    help="disposizione del divano: sud = seduta verso la testata sud (default), "
+                         "est = contro la parete est, verso lo schermo (default con --proiezione)")
+    ap.add_argument("--proiezione", default=None, choices=STATI_PROIEZIONE,
+                    help="aggiunge la zona proiezione: riposo = telo avvolto, proiezione = telo giù e cassetto aperto")
+    ap.add_argument("--diagonale", type=int, default=100, choices=list(PROIEZIONE["diagonali"]), help="schermo da 100 o 120 pollici")
     ap.add_argument("--tende", default=None,
                     help="apertura delle tende zip del PT in %%: un valore per tutte, o 4 separati da virgola (F1..F4)")
     ap.add_argument("--telo", type=int, default=5, choices=ZIP_TELI, help="fattore di apertura del telo, %%")
@@ -997,7 +1117,12 @@ def main():
     ap.add_argument("--persiane", type=float, default=None,
                     help="apertura delle persiane del primo piano in %%: 100 = aperte contro la facciata (default), 0 = chiuse")
     ap.add_argument("--no-persiane", action="store_true", help="toglie le persiane del primo piano")
+    ap.add_argument("--luci-spente", action="store_true", help="scena sera senza luci interne (film)")
+    ap.add_argument("--campioni", type=int, default=None, help="campioni per pixel (default 256, 24 con --preview)")
     a = ap.parse_args(argv)
+    di_serie = "est" if a.proiezione else "sud"; a.divano = a.divano or di_serie
+    if not a.proiezione and {"schermo", "zona"} & set(a.camera or ()): ap.error("le viste schermo e zona vogliono --proiezione")
+    viste_zona(a.var_pt)
     ape = [min(max(float(v), 0), 100) / 100 for v in (a.tende or "100").split(",")]
     if len(ape) not in (1, 4): ap.error("--tende vuole 1 o 4 valori")
     tende = dict(apertura=ape * 4 if len(ape) == 1 else ape, telo=a.telo, colore=a.colore_tende)
@@ -1007,13 +1132,16 @@ def main():
     # persiane aperte di default; nel nome del file solo se l'apertura è chiesta con --persiane
     persiane = None if a.no_persiane else min(max(a.persiane if a.persiane is not None else 100, 0), 100) / 100
     if a.persiane is not None and not a.no_persiane: sfx += f"__persiane-{a.persiane:g}"
-    if a.divano != "sud": sfx += f"__divano-{a.divano}"      # come le tende: nel nome solo se non è quella di default
-    reset(); build(a.var_pt, a.var_p1, tende, persiane, a.divano); cams = cameras(); render_setup(a.preview, a.gpu)
+    if a.proiezione: sfx += f"__{a.proiezione}-{a.diagonale}"
+    if a.luci_spente: sfx += "__luci-spente"
+    if a.divano != di_serie: sfx += f"__divano-{a.divano}"      # come le tende: nel nome solo se non è quella di default
+    reset(); build(a.var_pt, a.var_p1, tende, persiane, a.divano, a.proiezione, a.diagonale); cams = cameras(); render_setup(a.preview, a.gpu)
+    if a.campioni: bpy.context.scene.cycles.samples = a.campioni
     presets = a.preset or list(PRESETS); scenes = a.scene or list(SCENES); camnames = a.camera or [k for k, c in CAMERAS.items() if not c.get("extra")]
     sc = bpy.context.scene
     if a.build_only:
         apply_preset(presets[0]); sky_and_sun(a.data, a.ora if scenes[0] == "giorno" else a.ora_sera)
-        set_visibility(camnames[0], a, scenes[0] == "sera"); sc.camera = cams[camnames[0]]; return
+        set_visibility(camnames[0], a, scenes[0] == "sera" and not a.luci_spente); sc.camera = cams[camnames[0]]; return
     out = bpy.path.abspath(a.out); os.makedirs(out, exist_ok=True)
     for pn in presets:
         apply_preset(pn)
@@ -1022,7 +1150,7 @@ def main():
             base = a.exposure if a.exposure is not None else (1.0 if sk == "giorno" else -0.2)
             for cn in camnames:
                 sc.view_settings.exposure = base + CAMERAS[cn].get("exp", {}).get(sk, 0.0)
-                set_visibility(cn, a, sk == "sera")
+                set_visibility(cn, a, sk == "sera" and not a.luci_spente)
                 sc.camera = cams[cn]
                 sc.render.filepath = os.path.join(out, f"{cn}__PT-{a.var_pt}__{pn}__{sk}{sfx}.png")
                 for tentativo in range(3):

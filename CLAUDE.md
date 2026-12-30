@@ -28,7 +28,8 @@ src/
 │   ├── fienile_pt_render.py            — Scena Blender allineata al viewer 3D + render varianti Cotto Milano
 │   ├── importa_divano.py               — Converte il .max del NOCKEBY in modelli/ (serve l'estensione "Import Autodesk MAX")
 │   ├── render_tende.sh                 — Render della sezione "Tende zip" della galleria
-│   └── render_persiane.sh              — Render della sezione "Persiane" della galleria
+│   ├── render_persiane.sh              — Render della sezione "Persiane" della galleria
+│   └── render_proiezione.sh            — Render della sezione "Zona proiezione" della galleria (100" e 120")
 └── archivio/
     ├── confronto.html                  — Confronto interattivo PT + P1
     ├── playground.html                 — Playground interattivo 8 finestre
