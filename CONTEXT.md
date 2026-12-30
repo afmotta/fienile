@@ -21,6 +21,29 @@ Progetto di distribuzione finestre sulla parete ovest di una casa in costruzione
 - **Ribassamento del soffitto** (open space): sul lato est, opposto alle finestre, a tutta lunghezza; alto 28 cm (intradosso a 2,42 m, a filo con la sommità delle colonne della cucina) e profondo 70 cm dal muro interno est. Non compare nei prospetti della parete ovest, solo nel viewer 3D e nei render Blender.
 - **Tende zip esterne** (viewer 3D e scena Blender): sulle 4 finestre del piano terra (al primo piano non sono previste), completamente incassate nel muro, verso l'esterno: cassonetto nell'architrave e guide nelle spallette; il telo scende nella mazzetta (nel viewer a 6 cm dal filo di facciata) fino al davanzale o alla soglia. Tutte alzate sono invisibili: il fondale in alluminio rientra nell'architrave. Nel viewer si regolano apertura, colore e fattore di apertura del telo (5%, 10% o 15%: nel modello opacità = 1 − fattore, anche nell'ombra proiettata); partono avvolte. In Blender il telo ha una trama vera (fili ogni 1,2 mm, fori pari al fattore di apertura) e le tende si regolano con `--tende`, `--telo` e `--colore-tende`; i render della galleria si rifanno con `src/blender/render_tende.sh`. Colori chiari proposti: avorio (profili ~RAL 9001), paglia (~RAL 1013), perla (~RAL 7044), tortora chiaro (~RAL 1019); nel viewer c'è anche la testa di moro (profili ~RAL 8017, come le persiane), non ancora in Blender.
 
+- **Distanza interna tra parete ovest e parete est**: **4,50 m**, confermata il 30/12/2026 (prima 4,64 m, dedotta dai 31,23 m² del RAI). Aggiornata nel viewer 3D; la scena Blender usa ancora 4,64. Con 4,50 le basi nord della cucina (3,76 m) più le colonne (0,78 m) fanno 4,54 m: **4 cm di troppo**, da verificare con il rivenditore. Le tabelle RAI usano ancora 31,23 m² (a favore di sicurezza: con 4,50 il pavimento è circa 30,3 m²).
+
+## Zona proiezione — Piano Terra (viewer 3D, non ancora in Blender)
+
+Schermo motorizzato davanti alla finestra F4, mobile contenitore sotto la finestra con il proiettore in un cassetto estraibile, divano contro la parete est. Tutto centrato sull'asse di F4 (z 11,60 m nella variante E; segue la variante scelta). Parametri in `PROIEZIONE` (`viewer_3d.js`); d = distanza dal filo interno ovest, y = altezza dal pavimento.
+
+| | 100" (consigliato) | 120" |
+|---|---|---|
+| Immagine | 2,21 × 1,245 m, y 1,055–2,30 | 2,66 × 1,49 m, y 0,81–2,30 |
+| Telo | d 0,27 | d 0,20 |
+| Altezza mobile / piano del cassetto | 0,95 / 0,70 m | 0,65 / 0,40 m |
+| Retro del proiettore, cassetto estratto | d 0,400 | d 0,403 |
+
+- **Stati**: `riposo` (solo cassonetto, proiettore nel mobile) e `proiezione` (telo abbassato, cassetto estratto di circa 32 cm).
+- **Confermati**: 4,50 m tra le pareti, soffitto 2,70 m, divano a est, massimo contenimento sotto la finestra, cassetto tutto aperto in proiezione.
+- **Proposti**: schermo NothingProjector Black Series Slimline 100" (ALR per tiro ultra corto), profondità del mobile 40 cm. **Proiettore**: XGIMI Aura 3 Max, 58,8 × 29,5 × 13,8 cm.
+- **Stime da verificare**: cassonetto 10 × 12 cm a soffitto (chiedere il disegno quotato), posizione della lente a 20 cm dal retro del proiettore, fascia nera, barra.
+- **Da decidere**: diagonale, larghezza (segnaposto 2,60 m) e finitura del mobile (segnaposto rovere della cucina), colore del cassonetto (segnaposto bianco).
+- **Scelta di modellazione**: il frontale del cassetto è a ribalta e pende sotto il ripiano, altrimenti dal divano nasconderebbe il proiettore.
+- **Vincolo ottico** (100"): top del mobile non oltre circa 0,97 m, altrimenti fa ombra sull'immagine; la barra del telo è a 1,02 m.
+- Il viewer segnala i conflitti senza spostare nulla: con F4 da terra (A, attuale, regolare) il mobile copre la finestra; con la variante C il telo è più stretto di F4 anche a 120".
+- Con il telo abbassato F4 non si apre verso l'interno; con il 100" il telo supera F4 di circa 23 cm per parte e può filtrare luce ai lati.
+
 ## Parametri fissi della parete — Primo Piano
 
 - **Lunghezza parete**: 13,47 m (identica al piano terra)

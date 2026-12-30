@@ -275,6 +275,13 @@
         <button data-view="controluce">Controluce</button>
         <button data-view="incasso">Tende, incasso</button>
       </div>
+      <h3>Proiezione</h3>
+      <div class="views">
+        <button data-view="schermo">Dal divano, film</button>
+        <button data-view="riposo">Dal divano, riposo</button>
+        <button data-view="zonaProiezione">Insieme</button>
+        <button data-view="sezione">Sezione</button>
+      </div>
       <h3>Cucina</h3>
       <div class="views">
         <button data-view="cucina">Insieme</button>
@@ -291,6 +298,23 @@
       <h3>Arredo</h3>
       <div class="row"><span>Divano</span><div class="seg" id="divano" role="radiogroup" aria-label="Posizione del divano"></div></div>
       <p class="note" id="divanoNota"></p>
+      <div class="block" style="margin-top: 14px">
+        <div class="blockhead">
+          <h3>Zona proiezione</h3>
+          <label class="switch"><input type="checkbox" id="showProiezione" checked aria-label="Mostra zona proiezione"><span></span></label>
+        </div>
+        <div class="blockbody" data-for="showProiezione">
+          <div class="row"><span>Stato</span><div class="seg" id="proiezione" role="radiogroup" aria-label="Stato della zona proiezione"></div></div>
+          <p class="note" id="proiezioneNota"></p>
+          <div class="row"><span>Diagonale</span><div class="seg" id="diagonale" role="radiogroup" aria-label="Diagonale dello schermo"></div></div>
+          <div class="row"><span>Immagine sul telo</span><label class="switch"><input type="checkbox" id="showImmagine" checked aria-label="Immagine sul telo"><span></span></label></div>
+          <p class="rai" id="proiezioneCheck"></p>
+          <details>
+            <summary>Che cosa è ancora da decidere</summary>
+            <p>Larghezza e finitura del mobile, colore e misure del cassonetto e la diagonale: con il 120" il mobile scende da 95 a 65 cm.</p>
+          </details>
+        </div>
+      </div>
     </div>
 
     <div role="tabpanel" id="tab-finiture" aria-labelledby="tb-finiture" hidden>
