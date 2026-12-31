@@ -25,6 +25,7 @@ Uso:
   blender -b -P fienile_pt_render.py -- --camera persiane --persiane 0   (persiane del primo piano chiuse)
   blender -b -P fienile_pt_render.py -- --no-persiane
   blender -b -P fienile_pt_render.py -- --camera schermo --proiezione proiezione --diagonale 120   (zona proiezione)
+  blender -b -P fienile_pt_render.py -- --camera zona --proiezione proiezione --schermo incassato  (roll-up dal mobile)
   blender -b -P fienile_pt_render.py -- --camera zona --proiezione riposo      (telo avvolto, proiettore nel mobile)
 """
 import bpy, bmesh, math, sys, os, argparse, colorsys, datetime
@@ -114,6 +115,13 @@ PROIEZIONE = dict(
         120: dict(img=(2.66, 1.49),  telo=0.20, dAperto=0.403, piano=0.40, hMobile=0.65),
     },
     yImg=2.30, cassonetto=dict(h=0.10, prof=0.12, extra=0.29), barra=dict(h=0.035, prof=0.03),
+    # roll-up: il telo sale dal mobile, cassonetto sopra il top (appoggiato) o a filo (incassato); vedi il viewer
+    rollup=dict(h=0.12, prof=0.16, extra=0.21),
+    schermi=dict(
+        discesa={},
+        appoggiato={100: dict(hMobile=0.865), 120: dict(hMobile=0.62)},
+        incassato={100: dict(telo=0.30, dAperto=0.430, hMobile=0.97), 120: dict(telo=0.25, dAperto=0.453, hMobile=0.67)},
+    ),
     proiettore=dict(l=0.588, p=0.295, h=0.138, dChiuso=0.085, lente=0.20),
     mobile=dict(l=2.60, p=0.40, top=0.02, zoccolo=0.08, cassetto=0.90),
     occhi=dict(daEst=0.65, y=1.10),
@@ -579,6 +587,7 @@ LIB = {
     "persiana":    lambda: m_simple("persiana_testa_di_moro", PERSIANE["colore"], 0.5),   # smalto satinato
     "led":         lambda: m_emit("led", 3000, 18),
     "cassonetto":  lambda: m_simple("cassonetto", "#f4f2ee", 0.6),          # segnaposto: bianco come il soffitto
+    "rollup":      lambda: m_simple("rollup", "#1b1b1c", 0.45, metal=0.3),  # cassonetto del roll-up (segnaposto)
     "teloSchermo": lambda: m_simple("telo_schermo", "#47484a", 1.0),        # ALR grigio scuro opaco
     "teloNero":    lambda: m_simple("telo_nero", "#0b0b0b", 1.0),           # fascia superiore, retro, barra
     "immagine":    m_film,
@@ -790,37 +799,44 @@ def kitchen(xi, xs, var_pt):
     pr = C["presa"]
     box(xi + pr["x"] - 0.03, yt, pr["z"] - 0.03, xi + pr["x"] + 0.03, yt + 0.01, pr["z"] + 0.03, "vetroNero", g, "presa")
 
-def zona_proiezione(var_pt, stato, diagonale):
+def zona_proiezione(var_pt, stato, diagonale, schermo):
     """zonaProiezione() + applyProiezione() del viewer, nello stato chiesto: riposo (solo cassonetto, proiettore
-    nel mobile) o proiezione (telo abbassato, cassetto estratto, frontale a ribalta che pende sotto il ripiano)."""
-    Q = PROIEZIONE; D = Q["diagonali"][diagonale]; attiva = stato == "proiezione"
+    nel mobile) o proiezione (telo aperto, cassetto estratto, frontale a ribalta che pende sotto il ripiano).
+    Del roll-up non si costruiscono i bracci dietro il telo: dalle viste del render non si vedono."""
+    Q = PROIEZIONE; D = {**Q["diagonali"][diagonale], **Q["schermi"][schermo].get(diagonale, {})}; attiva = stato == "proiezione"
     zc, (w, h), telo, xi, H, gap, tf = asse_pt(var_pt), D["img"], D["telo"], P["tW"], P["hPiano"], 0.0015, 0.02
     b = lambda d0, d1, y0, y1, z0, z1, mat, name: box(xi + d0, y0, z0, xi + d1, y1, z1, mat, "proiezione", name)
 
     # schermo
-    c, br = Q["cassonetto"], Q["barra"]; wc, yc = w + c["extra"], H - c["h"]
-    b(telo - c["prof"] / 2, telo + c["prof"] / 2, yc, H - 0.001, zc - wc / 2, zc + wc / 2, "cassonetto", "cassonetto_schermo")
+    basso = schermo != "discesa"; c, br = Q["rollup" if basso else "cassonetto"], Q["barra"]; wc = w + c["extra"]
+    y1 = dict(discesa=H, appoggiato=D["hMobile"] + c["h"], incassato=D["hMobile"])[schermo]; yc = y1 - c["h"]   # cassonetto
+    c0, c1, u0, u1 = telo - c["prof"] / 2, telo + c["prof"] / 2, zc - wc / 2, zc + wc / 2
+    b(c0, c1, yc, y1 - 0.001, u0, u1, "rollup" if basso else "cassonetto", "cassonetto_schermo")
     if attiva:
         s0, s1, yi, y0 = zc - w / 2, zc + w / 2, Q["yImg"], Q["yImg"] - h
-        b(telo - 0.002, telo, y0, yc, s0, s1, "teloNero", "telo_retro")
-        b(telo, telo + 0.002, yi, yc, s0, s1, "teloNero", "telo_fascia")
+        f0, f1 = (y1, y0) if basso else (yi, yc)            # fascia nera tra cassonetto e immagine
+        b(telo - 0.002, telo, min(f0, y0), max(f1, yi), s0, s1, "teloNero", "telo_retro")
+        b(telo, telo + 0.002, f0, f1, s0, s1, "teloNero", "telo_fascia")
         b(telo, telo + 0.002, y0, yi, s0, s1, "teloSchermo", "telo")
-        b(telo - br["prof"] / 2, telo + br["prof"] / 2, y0 - br["h"], y0, s0, s1, "teloNero", "telo_barra")
+        yb = yi if basso else y0 - br["h"]
+        b(telo - br["prof"] / 2, telo + br["prof"] / 2, yb, yb + br["h"], s0, s1, "teloNero", "telo_barra")
         x = xi + telo + 0.003                             # guardando a ovest la sinistra è a sud
         mesh_obj("immagine", [V(x, y0, s1), V(x, y0, s0), V(x, yi, s0), V(x, yi, s1)], [[0, 1, 2, 3]],
                  [[(0, 0), (1, 0), (1, 1), (0, 1)]], ["immagine"], "proiezione")
 
     # mobile: due moduli ad ante ai lati, al centro il vano del cassetto e sotto un'anta doppia
-    B = Q["mobile"]; m0, m1 = zc - B["l"] / 2, zc + B["l"] / 2; z0, z1 = zc - B["cassetto"] / 2, zc + B["cassetto"] / 2
+    B = Q["mobile"]; lm = max(B["l"], wc + 0.08) if basso else B["l"]; m0, m1 = zc - lm / 2, zc + lm / 2; z0, z1 = zc - B["cassetto"] / 2, zc + B["cassetto"] / 2
     zo, yt, yv, ps = B["zoccolo"], D["hMobile"] - B["top"], D["piano"] - 0.04, B["p"] - tf
     b(0, ps - 0.04, 0, zo, m0, m1, "bronzo", "mobile_zoccolo")
-    b(0, B["p"], yt, D["hMobile"], m0, m1, "ante", "mobile_top")
+    for d0, d1, e0, e1 in (((0, c0, m0, m1), (c1, B["p"], m0, m1), (c0, c1, m0, u0), (c0, c1, u1, m1))   # asola nel top
+                           if schermo == "incassato" else ((0, B["p"], m0, m1),)):
+        b(d0, d1, yt, D["hMobile"], e0, e1, "ante", "mobile_top")
     b(0, ps, zo, yt, m0, m0 + tf, "ante", "mobile_fianco"); b(0, ps, zo, yt, m1 - tf, m1, "ante", "mobile_fianco")
     b(0, ps, zo, yt, m0 + tf, z0, "bronzo", "mobile_scocca"); b(0, ps, zo, yt, z1, m1 - tf, "bronzo", "mobile_scocca")
     b(0, ps, zo, yv, z0, z1, "bronzo", "mobile_scocca"); b(0, 0.01, yv, yt, z0, z1, "bronzo", "mobile_vano")
-    for a, e, y1 in ((m0, z0, yt), (z1, m1, yt), (z0, z1, yv)):
+    for a, e, ya in ((m0, z0, yt), (z1, m1, yt), (z0, z1, yv)):
         zm = (a + e) / 2
-        for u, v in ((a, zm), (zm, e)): b(ps, B["p"], zo + gap, y1 - gap, u + gap, v - gap, "ante", "mobile_anta")
+        for u, v in ((a, zm), (zm, e)): b(ps, B["p"], zo + gap, ya - gap, u + gap, v - gap, "ante", "mobile_anta")
 
     # cassetto con il proiettore, spostato di k quando è estratto
     q = Q["proiettore"]; k = D["dAperto"] - q["dChiuso"] if attiva else 0.0
@@ -835,7 +851,7 @@ def zona_proiezione(var_pt, stato, diagonale):
     dl = d0 + q["lente"]
     b(dl - 0.05, dl + 0.03, pt, pt + 0.0015, zc - 0.13, zc + 0.13, "vetroNero", "proiettore_ottica")
 
-def build(var_pt, var_p1, tende, persiane, divano="sud", proiezione=None, diagonale=100):
+def build(var_pt, var_p1, tende, persiane, divano="sud", proiezione=None, diagonale=100, schermo="discesa"):
     L, D, t, H, S = P["L"], P["profEdificio"], P["tW"], P["hPiano"], P["solaio"]
     xi, xs = t, t + P["profSoggiorno"]          # filo interno ovest, fine open space
     y1 = H + S                                   # quota pavimento P1
@@ -927,7 +943,7 @@ def build(var_pt, var_p1, tende, persiane, divano="sud", proiezione=None, diagon
             bzz = z if side < 0 else z + 0.38
             box(x, 0.48, bzz, x + 0.44, 0.85, bzz + 0.04, "scuro", "furniture", "schienale")
     nockeby(xi, divano, var_pt)
-    if proiezione: zona_proiezione(var_pt, proiezione, diagonale)
+    if proiezione: zona_proiezione(var_pt, proiezione, diagonale, schermo)
 
     # --- luci interne: profili LED a sguscio + punti luce caldi
     # sul lato est il profilo corre davanti al ribassamento, continuo anche sopra il varco
@@ -1110,6 +1126,8 @@ def main():
     ap.add_argument("--proiezione", default=None, choices=STATI_PROIEZIONE,
                     help="aggiunge la zona proiezione: riposo = telo avvolto, proiezione = telo giù e cassetto aperto")
     ap.add_argument("--diagonale", type=int, default=100, choices=list(PROIEZIONE["diagonali"]), help="schermo da 100 o 120 pollici")
+    ap.add_argument("--schermo", default="discesa", choices=list(PROIEZIONE["schermi"]),
+                    help="telo dal soffitto (default) o roll-up dal mobile, con il cassonetto appoggiato o incassato")
     ap.add_argument("--tende", default=None,
                     help="apertura delle tende zip del PT in %%: un valore per tutte, o 4 separati da virgola (F1..F4)")
     ap.add_argument("--telo", type=int, default=5, choices=ZIP_TELI, help="fattore di apertura del telo, %%")
@@ -1132,10 +1150,10 @@ def main():
     # persiane aperte di default; nel nome del file solo se l'apertura è chiesta con --persiane
     persiane = None if a.no_persiane else min(max(a.persiane if a.persiane is not None else 100, 0), 100) / 100
     if a.persiane is not None and not a.no_persiane: sfx += f"__persiane-{a.persiane:g}"
-    if a.proiezione: sfx += f"__{a.proiezione}-{a.diagonale}"
+    if a.proiezione: sfx += f"__{a.proiezione}-{a.diagonale}" + ("" if a.schermo == "discesa" else f"-{a.schermo}")
     if a.luci_spente: sfx += "__luci-spente"
     if a.divano != di_serie: sfx += f"__divano-{a.divano}"      # come le tende: nel nome solo se non è quella di default
-    reset(); build(a.var_pt, a.var_p1, tende, persiane, a.divano, a.proiezione, a.diagonale); cams = cameras(); render_setup(a.preview, a.gpu)
+    reset(); build(a.var_pt, a.var_p1, tende, persiane, a.divano, a.proiezione, a.diagonale, a.schermo); cams = cameras(); render_setup(a.preview, a.gpu)
     if a.campioni: bpy.context.scene.cycles.samples = a.campioni
     presets = a.preset or list(PRESETS); scenes = a.scene or list(SCENES); camnames = a.camera or [k for k, c in CAMERAS.items() if not c.get("extra")]
     sc = bpy.context.scene

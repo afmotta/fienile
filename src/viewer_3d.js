@@ -118,7 +118,7 @@ const PERSIANE_COLORI = {
   verde:       { nome: 'Verde',         colore: 0x1f4a3a, nota: 'vicino al RAL 6005 (verde muschio), il verde classico delle persiane: stacca di più sul giallo pallido della facciata.' },
 };
 
-// Zona proiezione davanti alla finestra sud F4: schermo motorizzato a discesa, mobile contenitore con il
+// Zona proiezione davanti alla finestra sud F4: schermo motorizzato (a discesa o roll-up dal mobile), mobile contenitore con il
 // proiettore (XGIMI Aura 3 Max, tiro ultra corto) in un cassetto estraibile, divano contro la parete est.
 // Tutto è centrato sull'asse di F4. d = distanza dal filo interno ovest, y = altezza dal pavimento.
 // Quasi tutte le misure sono stime (CONTEXT.md, "Zona proiezione"): restano qui come parametri con nome.
@@ -132,6 +132,16 @@ const PROIEZIONE = {
   yImg: 2.30,                                        // bordo superiore dell'immagine; sopra, fascia nera fino al cassonetto
   cassonetto: { h: 0.10, prof: 0.12, extra: 0.29 },  // a soffitto; extra = larghezza in più rispetto al telo
   barra: { h: 0.035, prof: 0.03 },
+  // roll-up: il telo sale dal mobile, con il cassonetto sopra il top (appoggiato) o a filo del top (incassato).
+  // Cassonetto come il Vividstorm S Pro P 120" (287 × 16 × 12 cm, misurato in una recensione); il 100" è stimato.
+  // L'immagine resta dov'è con lo schermo a discesa; cambiano l'altezza del mobile e, incassato, la distanza dal muro:
+  // il cassonetto deve stare sotto il raggio, e il proiettore chiuso deve passare sotto il cassonetto
+  rollup: { h: 0.12, prof: 0.16, extra: 0.21 },
+  schermi: {
+    discesa:    { nome: 'Dall\'alto' },
+    appoggiato: { nome: 'Appoggiato', d100: { hMobile: 0.865 }, d120: { hMobile: 0.62 } },
+    incassato:  { nome: 'Incassato',  d100: { telo: 0.30, dAperto: 0.430, hMobile: 0.97 }, d120: { telo: 0.25, dAperto: 0.453, hMobile: 0.67 } },
+  },
   proiettore: { l: 0.588, p: 0.295, h: 0.138, dChiuso: 0.085, lente: 0.20 },  // lente = distanza dal retro (stima)
   mobile: { l: 2.60, p: 0.40, top: 0.02, zoccolo: 0.08, cassetto: 0.90 },     // larghezza e finitura da decidere
   occhi: { daEst: 0.65, y: 1.10 },                   // spettatore seduto sul divano: distanza dalla parete est
@@ -151,7 +161,7 @@ const state = {
   showTende: true, tendeColore: 'avorio', tendeApertura: 1, tendeTelo: 'f5',
   showPersiane: true, persianeApertura: 1, persianeColore: 'testaDiMoro',
   divano: 'est',   // disposizione del divano (divanoPos): contro la parete est, verso lo schermo
-  showProiezione: true, proiezione: 'riposo', diagonale: 'd100', showImmagine: true,
+  showProiezione: true, proiezione: 'riposo', diagonale: 'd100', schermo: 'discesa', showImmagine: true,
 };
 const today = new Date();
 state.date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -467,6 +477,7 @@ const M = {
   persiana: std({ roughness: 0.5 }),                                          // smalto satinato, colore da applyPersiane()
   led:      std({ color: 0x000000, emissive: 0xffc98a, emissiveIntensity: 0 }),
   cassonetto: std({ color: 0xf4f2ee, roughness: 0.6 }),                       // bianco come il soffitto (segnaposto)
+  rollup: std({ color: 0x1b1b1c, roughness: 0.45, metalness: 0.3 }),          // cassonetto e bracci del roll-up (segnaposto)
   teloSchermo: std({ color: 0x47484a, roughness: 1 }),                        // ALR grigio scuro opaco
   teloNero: std({ color: 0x0b0b0b, roughness: 1 }),                           // fascia superiore e retro
   immagine: std({ color: 0x47484a, roughness: 1, emissive: 0xffffff, emissiveMap: TEX.film, emissiveIntensity: 0.9 }),
@@ -839,11 +850,16 @@ function applyDivano() {
 function assePT() { const [p, w] = VAR_PT[state.varPT].f[3]; return p + w / 2; }
 // misure derivate da PROIEZIONE per la diagonale e la variante scelte
 function misureProiezione() {
-  const Q = PROIEZIONE, D = Q.diagonali[state.diagonale], [w, h] = D.img, zc = assePT(), q = Q.proiettore;
-  const yImg0 = Q.yImg - h, wc = w + Q.cassonetto.extra;
+  const Q = PROIEZIONE, tipo = state.schermo, D = { ...Q.diagonali[state.diagonale], ...Q.schermi[tipo][state.diagonale] };
+  const [w, h] = D.img, zc = assePT(), q = Q.proiettore, dalBasso = tipo !== 'discesa', C = dalBasso ? Q.rollup : Q.cassonetto;
+  const yImg0 = Q.yImg - h, wc = w + C.extra;
+  const yc1 = { discesa: P.hPiano, appoggiato: D.hMobile + C.h, incassato: D.hMobile }[tipo];   // sommità del cassonetto
+  const lm = dalBasso ? Math.max(Q.mobile.l, wc + 0.08) : Q.mobile.l;       // il mobile contiene sempre il cassonetto roll-up
   return {
-    ...D, w, h, zc, yImg0, yBarra: yImg0 - Q.barra.h, yCass: P.hPiano - Q.cassonetto.h,
-    schermo: [zc - w / 2, zc + w / 2], cassonetto: [zc - wc / 2, zc + wc / 2], mobile: [zc - Q.mobile.l / 2, zc + Q.mobile.l / 2],
+    ...D, w, h, zc, yImg0, dalBasso, lMobile: lm, yCass: yc1 - C.h, yCass1: yc1, dCass: [D.telo - C.prof / 2, D.telo + C.prof / 2],
+    // tratto coperto dal telo: a discesa dalla barra al cassonetto, roll-up dal cassonetto alla barra in alto
+    yTelo: dalBasso ? [yc1, Q.yImg + Q.barra.h] : [yImg0 - Q.barra.h, yc1 - C.h],
+    schermo: [zc - w / 2, zc + w / 2], cassonetto: [zc - wc / 2, zc + wc / 2], mobile: [zc - lm / 2, zc + lm / 2],
     occhi: [P.profSoggiorno - Q.occhi.daEst, Q.occhi.y],
     corsa: D.dAperto - q.dChiuso, lente: [D.dAperto + q.lente, D.piano + q.h],
   };
@@ -852,14 +868,23 @@ function zonaProiezione() {
   const g = G.proiezione, Q = PROIEZIONE, m = misureProiezione(), { zc } = m, gap = 0.0015, tf = 0.02;
   const b = (d0, d1, y0, y1, z0, z1, mat, grp = g, o) => box(P.tW + d0, y0, z0, P.tW + d1, y1, z1, mat, grp, o);
 
-  // schermo: cassonetto fisso a soffitto; telo, fascia nera e barra solo in proiezione
-  b(m.telo - Q.cassonetto.prof / 2, m.telo + Q.cassonetto.prof / 2, m.yCass, P.hPiano - 0.001, ...m.cassonetto, M.cassonetto);
+  // schermo: cassonetto fisso (a soffitto o sul mobile); telo, fascia nera e barra solo in proiezione
+  b(...m.dCass, m.yCass, m.yCass1 - 0.001, ...m.cassonetto, m.dalBasso ? M.rollup : M.cassonetto);
   G.telo = new THREE.Group(); g.add(G.telo);
   const [s0, s1] = m.schermo;
-  b(m.telo - 0.002, m.telo, m.yImg0, m.yCass, s0, s1, M.teloNero, G.telo);
-  b(m.telo, m.telo + 0.002, Q.yImg, m.yCass, s0, s1, M.teloNero, G.telo);
+  const [f0, f1] = m.dalBasso ? [m.yCass1, m.yImg0] : [Q.yImg, m.yCass];      // fascia nera tra cassonetto e immagine
+  b(m.telo - 0.002, m.telo, Math.min(f0, m.yImg0), Math.max(f1, Q.yImg), s0, s1, M.teloNero, G.telo);
+  b(m.telo, m.telo + 0.002, f0, f1, s0, s1, M.teloNero, G.telo);
   b(m.telo, m.telo + 0.002, m.yImg0, Q.yImg, s0, s1, M.teloSchermo, G.telo);
-  b(m.telo - Q.barra.prof / 2, m.telo + Q.barra.prof / 2, m.yBarra, m.yImg0, s0, s1, M.teloNero, G.telo);
+  b(m.telo - Q.barra.prof / 2, m.telo + Q.barra.prof / 2, ...(m.dalBasso ? [Q.yImg, Q.yImg + Q.barra.h] : [m.yImg0 - Q.barra.h, m.yImg0]), s0, s1, M.teloNero, G.telo);
+  if (m.dalBasso) for (const lato of [-1, 1]) {                           // bracci a pantografo dietro il telo (indicativi)
+    const ym = (m.yCass1 + Q.yImg) / 2, ze = zc + lato * (m.w / 2 - 0.15), zg = zc + lato * 0.35;
+    for (const [ya, yb, za, zb] of [[m.yCass1, ym, ze, zg], [ym, Q.yImg, zg, ze]]) {
+      const l = Math.hypot(yb - ya, zb - za), br = new THREE.Mesh(new THREE.BoxGeometry(0.012, l, 0.03), M.rollup);
+      br.position.set(P.tW + m.telo - 0.012, (ya + yb) / 2, (za + zb) / 2); br.rotation.x = Math.atan2(zb - za, yb - ya);
+      br.castShadow = br.receiveShadow = true; G.telo.add(br);
+    }
+  }
   G.immagine = new THREE.Group(); G.telo.add(G.immagine);
   const img = new THREE.Mesh(new THREE.PlaneGeometry(m.w, m.h).rotateY(Math.PI / 2), M.immagine);
   img.position.set(P.tW + m.telo + 0.005, m.yImg0 + m.h / 2, zc);
@@ -871,7 +896,11 @@ function zonaProiezione() {
   const B = Q.mobile, [m0, m1] = m.mobile, yt = m.hMobile - B.top, z0 = zc - B.cassetto / 2, z1 = zc + B.cassetto / 2;
   const yv = m.piano - 0.04, ps = B.p - tf;                               // fondo del vano, filo dietro i frontali
   b(0, ps - 0.04, 0, B.zoccolo, m0, m1, M.bronzo);
-  b(0, B.p, yt, m.hMobile, m0, m1, M.ante);                               // top
+  if (state.schermo === 'incassato') {                                    // top con l'asola per il cassonetto
+    const [a, c] = m.dCass, [u, v] = m.cassonetto;
+    b(0, a, yt, m.hMobile, m0, m1, M.ante); b(c, B.p, yt, m.hMobile, m0, m1, M.ante);
+    b(a, c, yt, m.hMobile, m0, u, M.ante); b(a, c, yt, m.hMobile, v, m1, M.ante);
+  } else b(0, B.p, yt, m.hMobile, m0, m1, M.ante);                        // top
   b(0, ps, B.zoccolo, yt, m0, m0 + tf, M.ante); b(0, ps, B.zoccolo, yt, m1 - tf, m1, M.ante);
   b(0, ps, B.zoccolo, yt, m0 + tf, z0, M.bronzo); b(0, ps, B.zoccolo, yt, z1, m1 - tf, M.bronzo);
   b(0, ps, B.zoccolo, yv, z0, z1, M.bronzo);
@@ -904,8 +933,14 @@ function applyProiezione() {
   }
   const ko = controlliProiezione().filter((c) => !c.ok);
   $('proiezioneNota').textContent = state.proiezione === 'proiezione'
-    ? 'Telo abbassato, cassetto estratto con il proiettore in vista. La luminosità dell\'immagine è indicativa.'
+    ? 'Telo aperto, cassetto estratto con il proiettore in vista. La luminosità dell\'immagine è indicativa.'
     : 'Telo avvolto nel cassonetto, proiettore chiuso nel mobile.';
+  const m = misureProiezione(), cm = (v) => (v * 100).toFixed(1).replace('.0', '').replace('.', ',');
+  $('schermoNota').textContent = {
+    discesa: 'Scende dal soffitto davanti alla finestra.',
+    appoggiato: 'Roll-up: sale da un cassonetto posato sul mobile, visibile anche a riposo.',
+    incassato: 'Roll-up: sale da un cassonetto a filo del top, che occupa i 12 cm più alti del mobile.',
+  }[state.schermo] + ` Mobile alto ${cm(m.hMobile)} cm, largo ${cm(m.lMobile)}.`;
   $('proiezioneCheck').innerHTML = ko.length
     ? ko.map((c) => `<b class="ko">!</b>${c.testo}`).join('<br>')
     : '<b class="ok">ok</b>copertura di F4, ingombri e raggio liberi';
@@ -916,18 +951,23 @@ function controlliProiezione() {
   const [, f3w] = VAR_PT[state.varPT].f[2], f3 = VAR_PT[state.varPT].f[2][0] + f3w, e = 1e-6;
   const div = divanoPos().est.z, [ld, ly] = m.lente, bordo = Q.mobile.p;
   // quota del raggio verso il bordo inferiore dell'immagine quando passa sopra il filo del top
-  const yRaggio = ly + (m.yImg0 - ly) * (ld - bordo) / (ld - m.telo);
+  const yRaggio = (d) => ly + (m.yImg0 - ly) * (ld - d) / (ld - m.telo);
+  const scoperto = Math.round((sill + fh - m.yTelo[1]) * 100), sotto = state.schermo === 'incassato' ? m.yCass : m.hMobile - Q.mobile.top;
   return [
     { ok: m.schermo[0] <= f0 + e && m.schermo[1] >= f0 + fw - e, testo: 'Il telo è più stretto della finestra F4.' },
-    { ok: m.yBarra <= sill + 0.03 || (sill === 0 && m.yBarra <= m.hMobile + 0.08), testo: 'Il telo non arriva al davanzale di F4.' },
+    { ok: m.yTelo[0] <= sill + 0.03 || (sill === 0 && m.yTelo[0] <= m.hMobile + (m.dalBasso ? 0.13 : 0.08)), testo: 'Il telo non arriva al davanzale di F4.' },
     { ok: sill >= m.hMobile, testo: 'Il mobile copre la parte bassa di F4, che in questa variante è da terra.' },
-    { ok: m.yCass >= sill + fh - e, testo: 'Il cassonetto copre la sommità di F4.' },
-    { ok: m.yBarra > m.hMobile, testo: 'La barra del telo tocca il mobile.' },
-    { ok: m.telo + Q.cassonetto.prof / 2 < P.profSoggiorno - P.ribassamento.prof, testo: 'Il cassonetto tocca il ribassamento.' },
+    { ok: scoperto <= 0, testo: `Sopra il telo restano scoperti ${scoperto} cm di F4: di giorno entra luce, serve la tenda zip abbassata.` },
+    { ok: m.dalBasso || m.yCass >= sill + fh - e, testo: 'Il cassonetto copre la sommità di F4.' },
+    { ok: m.dalBasso || m.yTelo[0] > m.hMobile, testo: 'La barra del telo tocca il mobile.' },
+    { ok: m.dCass[0] >= 0 && m.dCass[1] <= (m.dalBasso ? bordo : P.profSoggiorno), testo: 'Il cassonetto sporge dal mobile.' },
+    { ok: ly < sotto, testo: 'Il proiettore chiuso non passa sotto il cassonetto o il top.' },
+    { ok: m.dalBasso || m.dCass[1] < P.profSoggiorno - P.ribassamento.prof, testo: 'Il cassonetto tocca il ribassamento.' },
     { ok: m.cassonetto[1] <= P.L && m.mobile[1] <= P.L, testo: 'Cassonetto o mobile oltre la testata sud.' },
     { ok: m.mobile[0] >= f3, testo: 'Il mobile invade la vetrata F3.' },
     { ok: state.divano !== 'est' || (div[0] >= P.varco[1] - e && div[1] <= P.L), testo: 'Il divano invade il varco.' },
-    { ok: yRaggio > m.hMobile, testo: 'Il top del mobile taglia il bordo basso dell\'immagine.' },
+    { ok: yRaggio(bordo) > m.hMobile, testo: 'Il top del mobile taglia il bordo basso dell\'immagine.' },
+    { ok: !m.dalBasso || yRaggio(m.dCass[1]) > m.yCass1, testo: 'Il cassonetto taglia il bordo basso dell\'immagine.' },
   ];
 }
 
@@ -1146,6 +1186,7 @@ fillChoices($('divano'), divanoPos(), state.divano, (k) => { state.divano = k; a
 applyDivano();
 fillChoices($('proiezione'), STATI_PROIEZIONE, state.proiezione, (k) => { state.proiezione = k; applyProiezione(); });
 fillChoices($('diagonale'), PROIEZIONE.diagonali, state.diagonale, (k) => { state.diagonale = k; build(); });
+fillChoices($('schermo'), PROIEZIONE.schermi, state.schermo, (k) => { state.schermo = k; build(); });
 fillSelect($('varP1'), VAR_P1, state.varP1);
 function raiHint() {
   const r = VAR_PT[state.varPT].rai;
