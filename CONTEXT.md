@@ -36,6 +36,21 @@ Le due diagonali sono entrambe opzioni aperte: nel viewer si scelgono dal pannel
 | Altezza mobile / piano del cassetto | 0,95 / 0,70 m | 0,65 / 0,40 m |
 | Retro del proiettore, cassetto estratto | d 0,400 | d 0,403 |
 
+La tabella vale per il telo dal soffitto. In alternativa un **telo roll-up** che sale dal mobile, con immagini delle stesse dimensioni (nel viewer selettore Telo, in Blender `--schermo discesa|appoggiato|incassato`):
+
+| Roll-up | Appoggiato 100" | Appoggiato 120" | Incassato 100" | Incassato 120" |
+|---|---|---|---|---|
+| Immagine | y 1,055–2,30 | y 0,975–2,465 | y 1,055–2,30 | y 0,975–2,465 |
+| Altezza mobile | 86,5 cm | 78,5 cm | 97 cm | 83,5 cm |
+| Piano del cassetto | 70 cm | 56,5 cm | 70 cm | 56,5 cm |
+| Larghezza minima mobile | 2,60 m | 2,95 m | 2,60 m | 2,95 m |
+| Telo / retro del proiettore | d 0,27 / 0,400 | d 0,20 / 0,403 | d 0,30 / 0,430 | d 0,25 / 0,453 |
+| Margine del raggio | 1,7 cm | 1,6 cm | 1,9 cm | 3,9 cm |
+
+- **Cassonetto roll-up** 16 × 12 cm, lungo 287 cm per il 120" (Vividstorm S Pro P, misura di una recensione) e 242 cm per il 100" (stimato in proporzione). Appoggiato sta sopra il top; incassato è a filo e occupa i 12 cm più alti del mobile, con il proiettore chiuso circa 1 cm più sotto.
+- **Finestra con il roll-up**: il 120" è alzato di 16,5 cm rispetto allo schermo a discesa, così il telo arriva a 2,50 e copre F4 fino in cima, a filo (un po' di luce può filtrare dai bordi). Il 100" si ferma a y 2,335 e lascia scoperti circa 17 cm: alzarlo porterebbe mobile o cassonetto 13–15 cm sopra il davanzale, quindi di giorno serve la tenda zip abbassata.
+- **Fascia nera sotto l'immagine** 7–14 cm: verificare che il modello scelto possa fermarsi a quell'altezza (di serie può essere più alta).
+
 - **Stati**: `riposo` (solo cassonetto, proiettore nel mobile) e `proiezione` (telo abbassato, cassetto estratto di circa 32 cm).
 - **Confermati**: 4,64 m tra le pareti, soffitto 2,70 m, divano a est, massimo contenimento sotto la finestra, cassetto tutto aperto in proiezione.
 - **Proposti**: schermo NothingProjector Black Series Slimline 100" (ALR per tiro ultra corto), profondità del mobile 40 cm. **Proiettore**: XGIMI Aura 3 Max, 58,8 × 29,5 × 13,8 cm.

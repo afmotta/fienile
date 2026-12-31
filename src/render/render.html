@@ -237,10 +237,14 @@
 
 <h2>Zona proiezione</h2>
 <div class="subtitle" style="margin-bottom: 16px">
-  21 giugno · schermo a discesa davanti alla finestra sud, proiettore nel cassetto del mobile, divano contro la parete est<br>
+  21 giugno · schermo motorizzato davanti alla finestra sud, dal soffitto o dal mobile, proiettore nel cassetto del mobile, divano contro la parete est<br>
   Pavimento come scelto sopra
 </div>
 <div class="controls">
+  <div>
+    <div class="group-label" id="lbl-telo">Telo</div>
+    <div class="seg" id="telo" role="group" aria-labelledby="lbl-telo"></div>
+  </div>
   <div>
     <div class="group-label" id="lbl-diagonale">Schermo</div>
     <div class="seg" id="diagonale" role="group" aria-labelledby="lbl-diagonale"></div>
@@ -254,6 +258,7 @@
   <a id="zfull" href="#" target="_blank" rel="noopener"><img class="main-img" id="zmain" alt=""></a>
   <figcaption><span id="zcaption"></span><a id="zfullLink" href="#" target="_blank" rel="noopener">Apri a piena risoluzione</a></figcaption>
 </figure>
+<div class="grid colori" id="perTelo" style="margin-top: 10px"></div>
 <div class="grid colori" id="perDiagonale" style="margin-top: 10px"></div>
 <div class="grid" id="perProiezione" style="margin-top: 10px"></div>
 
@@ -275,7 +280,8 @@
   verso la testata; aperte, le ante si appoggiano alla facciata.
 </p>
 <p class="note" style="margin-top: 12px">
-  Zona proiezione: con lo schermo da 100" il mobile può essere alto 95 cm, con il 120" scende a 65 cm. La luminosità
+  Zona proiezione: con il telo roll-up da 120" l'immagine sta 16,5 cm più in alto e copre la finestra fino in cima. Con il
+  roll-up da 100" restano scoperti circa 17 cm in alto, da cui di giorno entra luce: alzarlo porterebbe il mobile sopra il davanzale. La luminosità
   dell'immagine è indicativa e non dice quanto si vedrà di giorno. Larghezza e finitura del mobile e colore del cassonetto
   sono segnaposto.
 </p>
@@ -314,28 +320,35 @@
   };
   // zona proiezione: ogni tavola è un render di render_proiezione.sh, per entrambe le diagonali
   const DIAGONALI = {
-    100: { nome: '100"', nota: 'mobile alto 95 cm' },
-    120: { nome: '120"', nota: 'mobile alto 65 cm' },
+    100: { nome: '100"' },
+    120: { nome: '120"' },
   };
+  // telo: suffisso del file e altezza del mobile (cm) per diagonale
+  const TELI = {
+    discesa:    { nome: 'Dal soffitto',        fine: '',            mobile: { 100: '95',   120: '65' } },
+    appoggiato: { nome: 'Roll-up, appoggiato', fine: '-appoggiato', mobile: { 100: '86,5', 120: '78,5' } },
+    incassato:  { nome: 'Roll-up, incassato',  fine: '-incassato',  mobile: { 100: '97',   120: '83,5' } },
+  };
+  const mobile = (r, d) => `mobile alto ${TELI[r].mobile[d]} cm`;
   const PROIEZIONE = {
     film:    { nome: 'Dal divano, film di sera',   vista: 'schermo', scena: 'sera',   stato: 'proiezione', fine: '__luci-spente', ora: '22:30, luci spente' },
     giorno:  { nome: 'Dal divano, film di giorno', vista: 'schermo', scena: 'giorno', stato: 'proiezione', fine: '', ora: '16:00' },
     riposo:  { nome: 'Dal divano, telo avvolto',   vista: 'schermo', scena: 'giorno', stato: 'riposo',     fine: '', ora: '16:00' },
     insieme: { nome: 'Insieme',                    vista: 'zona',    scena: 'giorno', stato: 'proiezione', fine: '', ora: '16:00' },
   };
-  const state = { colore: 'terracotta', scena: 'giorno', vista: 'cucina', tavola: 'telo5', persiana: 'aperte', proiezione: 'insieme', diagonale: '100' };
+  const state = { colore: 'terracotta', scena: 'giorno', vista: 'cucina', tavola: 'telo5', persiana: 'aperte', proiezione: 'insieme', diagonale: '100', telo: 'discesa' };
 
   const file = (v, c, s) => `${v}__${c}__${s}.jpg`;
   const full = (v, c, s) => `img/${file(v, c, s)}`;
   const mini = (v, c, s) => `img/mini/${file(v, c, s)}`;
   const tfile = (t, c) => `${TENDE[t].vista}__${c}__${TENDE[t].scena}__tende-${TENDE[t].tende}-avorio.jpg`;
   const pfile = (p, c) => `persiane__${c}__giorno__persiane-${PERSIANE[p].apertura}.jpg`;
-  const zfile = (z, d, c) => `${PROIEZIONE[z].vista}__${c}__${PROIEZIONE[z].scena}__${PROIEZIONE[z].stato}-${d}${PROIEZIONE[z].fine}.jpg`;
+  const zfile = (z, d, c, r = state.telo) => `${PROIEZIONE[z].vista}__${c}__${PROIEZIONE[z].scena}__${PROIEZIONE[z].stato}-${d}${TELI[r].fine}${PROIEZIONE[z].fine}.jpg`;
   const $ = (id) => document.getElementById(id);
 
-  // lo stato vive nell'hash (#terracotta/giorno/sud/telo5/aperte/insieme/100), così un link porta alla stessa immagine
+  // lo stato vive nell'hash (#terracotta/giorno/sud/telo5/aperte/insieme/100/discesa), così un link porta alla stessa immagine
   function readHash() {
-    const [c, s, v, t, p, z, d] = location.hash.slice(1).split('/');
+    const [c, s, v, t, p, z, d, r] = location.hash.slice(1).split('/');
     if (COLORI[c]) state.colore = c;
     if (SCENE[s]) state.scena = s;
     if (VISTE[v]) state.vista = v;
@@ -343,6 +356,7 @@
     if (PERSIANE[p]) state.persiana = p;
     if (PROIEZIONE[z]) state.proiezione = z;
     if (DIAGONALI[d]) state.diagonale = d;
+    if (TELI[r]) state.telo = r;
   }
 
   function seg(el, data, key, label) {
@@ -400,22 +414,25 @@
     $('perPersiana').replaceChildren(...Object.keys(PERSIANE).map((k) =>
       thumb(`img/mini/${pfile(k, c)}`, PERSIANE[k].nome, k === p, () => set({ persiana: k }))));
 
-    const z = state.proiezione, d = state.diagonale, zz = PROIEZIONE[z];
+    const z = state.proiezione, d = state.diagonale, r = state.telo, zz = PROIEZIONE[z];
+    seg($('telo'), TELI, 'telo', (x) => x.nome);
     seg($('proiezione'), PROIEZIONE, 'proiezione', (x) => x.nome);
     seg($('diagonale'), DIAGONALI, 'diagonale', (x) => x.nome);
-    const ztext = `${zz.nome} — schermo da ${DIAGONALI[d].nome}, ${DIAGONALI[d].nota} — ${zz.ora} — Cotto Milano ${COLORI[c].nome}`;
+    const ztext = `${zz.nome} — ${TELI[r].nome}, ${DIAGONALI[d].nome}, ${mobile(r, d)} — ${zz.ora} — Cotto Milano ${COLORI[c].nome}`;
     $('zmain').src = `img/${zfile(z, d, c)}`; $('zmain').alt = ztext;
     $('zfull').href = $('zfullLink').href = `img/${zfile(z, d, c)}`;
     $('zcaption').textContent = ztext;
+    $('perTelo').replaceChildren(...Object.keys(TELI).map((k) =>
+      thumb(`img/mini/${zfile(z, d, c, k)}`, TELI[k].nome, k === r, () => set({ telo: k }))));
     $('perDiagonale').replaceChildren(...Object.keys(DIAGONALI).map((k) =>
-      thumb(`img/mini/${zfile(z, k, c)}`, `${DIAGONALI[k].nome}, ${DIAGONALI[k].nota}`, k === d, () => set({ diagonale: k }))));
+      thumb(`img/mini/${zfile(z, k, c)}`, `${DIAGONALI[k].nome}, ${mobile(r, k)}`, k === d, () => set({ diagonale: k }))));
     $('perProiezione').replaceChildren(...Object.keys(PROIEZIONE).map((k) =>
       thumb(`img/mini/${zfile(k, d, c)}`, PROIEZIONE[k].nome, k === z, () => set({ proiezione: k }))));
   }
 
   function set(patch) {
     Object.assign(state, patch);
-    history.replaceState(null, '', `#${state.colore}/${state.scena}/${state.vista}/${state.tavola}/${state.persiana}/${state.proiezione}/${state.diagonale}`);
+    history.replaceState(null, '', `#${state.colore}/${state.scena}/${state.vista}/${state.tavola}/${state.persiana}/${state.proiezione}/${state.diagonale}/${state.telo}`);
     render();
   }
 
