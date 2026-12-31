@@ -115,12 +115,14 @@ PROIEZIONE = dict(
         120: dict(img=(2.66, 1.49),  telo=0.20, dAperto=0.403, piano=0.40, hMobile=0.65),
     },
     yImg=2.30, cassonetto=dict(h=0.10, prof=0.12, extra=0.29), barra=dict(h=0.035, prof=0.03),
-    # roll-up: il telo sale dal mobile, cassonetto sopra il top (appoggiato) o a filo (incassato); vedi il viewer
+    # roll-up: il telo sale dal mobile, cassonetto sopra il top (appoggiato) o a filo (incassato);
+    # con il 120" l'immagine è 16,5 cm più in alto, così il telo copre F4 fino in cima (vedi il viewer)
     rollup=dict(h=0.12, prof=0.16, extra=0.21),
     schermi=dict(
         discesa={},
-        appoggiato={100: dict(hMobile=0.865), 120: dict(hMobile=0.62)},
-        incassato={100: dict(telo=0.30, dAperto=0.430, hMobile=0.97), 120: dict(telo=0.25, dAperto=0.453, hMobile=0.67)},
+        appoggiato={100: dict(hMobile=0.865), 120: dict(yImg=2.465, piano=0.565, hMobile=0.785)},
+        incassato={100: dict(telo=0.30, dAperto=0.430, hMobile=0.97), 
+                   120: dict(yImg=2.465, telo=0.25, dAperto=0.453, piano=0.565, hMobile=0.835)},
     ),
     proiettore=dict(l=0.588, p=0.295, h=0.138, dChiuso=0.085, lente=0.20),
     mobile=dict(l=2.60, p=0.40, top=0.02, zoccolo=0.08, cassetto=0.90),
@@ -803,7 +805,7 @@ def zona_proiezione(var_pt, stato, diagonale, schermo):
     """zonaProiezione() + applyProiezione() del viewer, nello stato chiesto: riposo (solo cassonetto, proiettore
     nel mobile) o proiezione (telo aperto, cassetto estratto, frontale a ribalta che pende sotto il ripiano).
     Del roll-up non si costruiscono i bracci dietro il telo: dalle viste del render non si vedono."""
-    Q = PROIEZIONE; D = {**Q["diagonali"][diagonale], **Q["schermi"][schermo].get(diagonale, {})}; attiva = stato == "proiezione"
+    Q = PROIEZIONE; D = {"yImg": Q["yImg"], **Q["diagonali"][diagonale], **Q["schermi"][schermo].get(diagonale, {})}; attiva = stato == "proiezione"
     zc, (w, h), telo, xi, H, gap, tf = asse_pt(var_pt), D["img"], D["telo"], P["tW"], P["hPiano"], 0.0015, 0.02
     b = lambda d0, d1, y0, y1, z0, z1, mat, name: box(xi + d0, y0, z0, xi + d1, y1, z1, mat, "proiezione", name)
 
@@ -813,7 +815,7 @@ def zona_proiezione(var_pt, stato, diagonale, schermo):
     c0, c1, u0, u1 = telo - c["prof"] / 2, telo + c["prof"] / 2, zc - wc / 2, zc + wc / 2
     b(c0, c1, yc, y1 - 0.001, u0, u1, "rollup" if basso else "cassonetto", "cassonetto_schermo")
     if attiva:
-        s0, s1, yi, y0 = zc - w / 2, zc + w / 2, Q["yImg"], Q["yImg"] - h
+        s0, s1, yi, y0 = zc - w / 2, zc + w / 2, D["yImg"], D["yImg"] - h
         f0, f1 = (y1, y0) if basso else (yi, yc)            # fascia nera tra cassonetto e immagine
         b(telo - 0.002, telo, min(f0, y0), max(f1, yi), s0, s1, "teloNero", "telo_retro")
         b(telo, telo + 0.002, f0, f1, s0, s1, "teloNero", "telo_fascia")

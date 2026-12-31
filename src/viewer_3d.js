@@ -134,13 +134,14 @@ const PROIEZIONE = {
   barra: { h: 0.035, prof: 0.03 },
   // roll-up: il telo sale dal mobile, con il cassonetto sopra il top (appoggiato) o a filo del top (incassato).
   // Cassonetto come il Vividstorm S Pro P 120" (287 × 16 × 12 cm, misurato in una recensione); il 100" è stimato.
-  // L'immagine resta dov'è con lo schermo a discesa; cambiano l'altezza del mobile e, incassato, la distanza dal muro:
+  // Con il 100" l'immagine resta dov'è con lo schermo a discesa; con il 120" sale di 16,5 cm (yImg, piano), così il telo
+  // arriva alla sommità di F4 e il mobile resta sotto il davanzale (con il 100" lo supererebbe). Cambiano l'altezza del mobile e, incassato, la distanza dal muro:
   // il cassonetto deve stare sotto il raggio, e il proiettore chiuso deve passare sotto il cassonetto
   rollup: { h: 0.12, prof: 0.16, extra: 0.21 },
   schermi: {
     discesa:    { nome: 'Dall\'alto' },
-    appoggiato: { nome: 'Appoggiato', d100: { hMobile: 0.865 }, d120: { hMobile: 0.62 } },
-    incassato:  { nome: 'Incassato',  d100: { telo: 0.30, dAperto: 0.430, hMobile: 0.97 }, d120: { telo: 0.25, dAperto: 0.453, hMobile: 0.67 } },
+    appoggiato: { nome: 'Appoggiato', d100: { hMobile: 0.865 }, d120: { yImg: 2.465, piano: 0.565, hMobile: 0.785 } },
+    incassato:  { nome: 'Incassato',  d100: { telo: 0.30, dAperto: 0.430, hMobile: 0.97 }, d120: { yImg: 2.465, telo: 0.25, dAperto: 0.453, piano: 0.565, hMobile: 0.835 } },
   },
   proiettore: { l: 0.588, p: 0.295, h: 0.138, dChiuso: 0.085, lente: 0.20 },  // lente = distanza dal retro (stima)
   mobile: { l: 2.60, p: 0.40, top: 0.02, zoccolo: 0.08, cassetto: 0.90 },     // larghezza e finitura da decidere
@@ -850,15 +851,15 @@ function applyDivano() {
 function assePT() { const [p, w] = VAR_PT[state.varPT].f[3]; return p + w / 2; }
 // misure derivate da PROIEZIONE per la diagonale e la variante scelte
 function misureProiezione() {
-  const Q = PROIEZIONE, tipo = state.schermo, D = { ...Q.diagonali[state.diagonale], ...Q.schermi[tipo][state.diagonale] };
+  const Q = PROIEZIONE, tipo = state.schermo, D = { yImg: Q.yImg, ...Q.diagonali[state.diagonale], ...Q.schermi[tipo][state.diagonale] };
   const [w, h] = D.img, zc = assePT(), q = Q.proiettore, dalBasso = tipo !== 'discesa', C = dalBasso ? Q.rollup : Q.cassonetto;
-  const yImg0 = Q.yImg - h, wc = w + C.extra;
+  const yImg0 = D.yImg - h, wc = w + C.extra;
   const yc1 = { discesa: P.hPiano, appoggiato: D.hMobile + C.h, incassato: D.hMobile }[tipo];   // sommità del cassonetto
   const lm = dalBasso ? Math.max(Q.mobile.l, wc + 0.08) : Q.mobile.l;       // il mobile contiene sempre il cassonetto roll-up
   return {
     ...D, w, h, zc, yImg0, dalBasso, lMobile: lm, yCass: yc1 - C.h, yCass1: yc1, dCass: [D.telo - C.prof / 2, D.telo + C.prof / 2],
     // tratto coperto dal telo: a discesa dalla barra al cassonetto, roll-up dal cassonetto alla barra in alto
-    yTelo: dalBasso ? [yc1, Q.yImg + Q.barra.h] : [yImg0 - Q.barra.h, yc1 - C.h],
+    yTelo: dalBasso ? [yc1, D.yImg + Q.barra.h] : [yImg0 - Q.barra.h, yc1 - C.h],
     schermo: [zc - w / 2, zc + w / 2], cassonetto: [zc - wc / 2, zc + wc / 2], mobile: [zc - lm / 2, zc + lm / 2],
     occhi: [P.profSoggiorno - Q.occhi.daEst, Q.occhi.y],
     corsa: D.dAperto - q.dChiuso, lente: [D.dAperto + q.lente, D.piano + q.h],
@@ -872,14 +873,14 @@ function zonaProiezione() {
   b(...m.dCass, m.yCass, m.yCass1 - 0.001, ...m.cassonetto, m.dalBasso ? M.rollup : M.cassonetto);
   G.telo = new THREE.Group(); g.add(G.telo);
   const [s0, s1] = m.schermo;
-  const [f0, f1] = m.dalBasso ? [m.yCass1, m.yImg0] : [Q.yImg, m.yCass];      // fascia nera tra cassonetto e immagine
-  b(m.telo - 0.002, m.telo, Math.min(f0, m.yImg0), Math.max(f1, Q.yImg), s0, s1, M.teloNero, G.telo);
+  const [f0, f1] = m.dalBasso ? [m.yCass1, m.yImg0] : [m.yImg, m.yCass];      // fascia nera tra cassonetto e immagine
+  b(m.telo - 0.002, m.telo, Math.min(f0, m.yImg0), Math.max(f1, m.yImg), s0, s1, M.teloNero, G.telo);
   b(m.telo, m.telo + 0.002, f0, f1, s0, s1, M.teloNero, G.telo);
-  b(m.telo, m.telo + 0.002, m.yImg0, Q.yImg, s0, s1, M.teloSchermo, G.telo);
-  b(m.telo - Q.barra.prof / 2, m.telo + Q.barra.prof / 2, ...(m.dalBasso ? [Q.yImg, Q.yImg + Q.barra.h] : [m.yImg0 - Q.barra.h, m.yImg0]), s0, s1, M.teloNero, G.telo);
+  b(m.telo, m.telo + 0.002, m.yImg0, m.yImg, s0, s1, M.teloSchermo, G.telo);
+  b(m.telo - Q.barra.prof / 2, m.telo + Q.barra.prof / 2, ...(m.dalBasso ? [m.yImg, m.yImg + Q.barra.h] : [m.yImg0 - Q.barra.h, m.yImg0]), s0, s1, M.teloNero, G.telo);
   if (m.dalBasso) for (const lato of [-1, 1]) {                           // bracci a pantografo dietro il telo (indicativi)
-    const ym = (m.yCass1 + Q.yImg) / 2, ze = zc + lato * (m.w / 2 - 0.15), zg = zc + lato * 0.35;
-    for (const [ya, yb, za, zb] of [[m.yCass1, ym, ze, zg], [ym, Q.yImg, zg, ze]]) {
+    const ym = (m.yCass1 + m.yImg) / 2, ze = zc + lato * (m.w / 2 - 0.15), zg = zc + lato * 0.35;
+    for (const [ya, yb, za, zb] of [[m.yCass1, ym, ze, zg], [ym, m.yImg, zg, ze]]) {
       const l = Math.hypot(yb - ya, zb - za), br = new THREE.Mesh(new THREE.BoxGeometry(0.012, l, 0.03), M.rollup);
       br.position.set(P.tW + m.telo - 0.012, (ya + yb) / 2, (za + zb) / 2); br.rotation.x = Math.atan2(zb - za, yb - ya);
       br.castShadow = br.receiveShadow = true; G.telo.add(br);
@@ -1008,7 +1009,7 @@ function applySezione() {
   if (state.proiezione !== 'proiezione' || !state.showProiezione) return;
   // raggi dalla lente ai bordi dell'immagine e sguardo dal divano al centro
   const m = misureProiezione(), pt = (d, y) => new THREE.Vector3(P.tW + d, y, z + 0.001);
-  const l = pt(...m.lente), lo = pt(m.telo, m.yImg0), hi = pt(m.telo, PROIEZIONE.yImg);
+  const l = pt(...m.lente), lo = pt(m.telo, m.yImg0), hi = pt(m.telo, m.yImg);
   sezione.add(new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([l, lo, hi]), matFascio));
   sezione.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([lo, l, hi]), matRaggio));
   const occhi = new THREE.Line(new THREE.BufferGeometry().setFromPoints(
